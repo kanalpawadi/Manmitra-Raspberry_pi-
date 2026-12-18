@@ -1,0 +1,22 @@
+# systemd service: starts MannMitra automatically when the Raspberry Pi boots.
+# Install:  sudo cp scripts/mannmitra.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now mannmitra
+# Logs:     journalctl -u mannmitra -f
+# Edit User / paths below if your username or folder differs.
+
+[Unit]
+Description=MannMitra student companion
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/MannMitra/device
+Environment=PYTHONUNBUFFERED=1
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStart=/home/pi/MannMitra/.venv/bin/python -m mannmitra run --mode wakeword --fullscreen
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

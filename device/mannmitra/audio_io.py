@@ -1,0 +1,85 @@
+"""Microphone recording with simple silence detection."""
+from __future__ import annotations
+
+import collections
+import io
+import logging
+
+import numpy as np
+import sounddevice as sd
+import soundfile as sf
+
+log = logging.getLogger(__name__)
+
+
+def to_wav_bytes(audio: np.ndarray, sample_rate: int) -> bytes:
+    buf = io.BytesIO()
+    sf.write(buf, audio, sample_rate, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
+
+
+class Recorder:
+    """Records one spoken sentence: starts on voice, stops after a pause."""
+
+    BLOCK_SECONDS = 0.03
+    PRE_ROLL_SECONDS = 0.3
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.sample_rate = cfg.sample_rate
+        self.threshold = cfg.silence_threshold
+
+    def calibrate(self, seconds: float = 1.0) -> None:
+        """Measure room noise once so the voice threshold sits above it."""
+        try:
+            audio = sd.rec(int(seconds * self.sample_rate), samplerate=self.sample_rate,
+                           channels=1, dtype="float32", device=self.cfg.mic_device)
+            sd.wait()
+            noise = float(np.sqrt(np.mean(audio[:, 0] ** 2)))
+            self.threshold = max(self.cfg.silence_threshold, noise * 3.0)
+            log.info("Mic noise %.4f -> voice threshold %.4f", noise, self.threshold)
+        except Exception as exc:  # no mic in text mode, etc.
+            log.warning("Mic calibration skipped: %s", exc)
+
+    def record_utterance(self) -> np.ndarray | None:
+        sr = self.sample_rate
+        block = int(sr * self.BLOCK_SECONDS)
+        pre_roll = collections.deque(maxlen=int(self.PRE_ROLL_SECONDS / self.BLOCK_SECONDS))
+        frames: list[np.ndarray] = []
+        started = False
+        silent = 0.0
+        elapsed = 0.0
+
+        with sd.InputStream(samplerate=sr, channels=1, dtype="float32",
+                            blocksize=block, device=self.cfg.mic_device) as stream:
+            while True:
+                data, _ = stream.read(block)
+                mono = data[:, 0].copy()
+                elapsed += self.BLOCK_SECONDS
+                loud = float(np.sqrt(np.mean(mono ** 2))) > self.threshold
+
+                if started:
+                    frames.append(mono)
+                    silent = 0.0 if loud else silent + self.BLOCK_SECONDS
+                    if silent >= self.cfg.silence_seconds:
+                        break
+                elif loud:
+                    started = True
+                    frames.extend(pre_roll)
+                    frames.append(mono)
+                else:
+                    pre_roll.append(mono)
+                    if elapsed >= self.cfg.no_speech_timeout:
+                        return None
+
+                if elapsed >= self.cfg.max_record_seconds:
+                    break
+
+        audio = np.concatenate(frames) if frames else None
+        if audio is None or len(audio) < sr * 0.4:  # under 0.4 s is almost certainly noise
+            return None
+        return audio
+
+
+def list_microphones() -> str:
+    return str(sd.query_devices())

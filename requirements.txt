@@ -1,0 +1,37 @@
+# MannMitra device dependencies (Windows/Linux for development, Raspberry Pi 4B for the device)
+# Install inside the virtual environment:  pip install -r requirements.txt
+
+# --- AI: speech-to-text (Whisper) + responses (LLM) ---
+groq>=0.11
+
+# --- Config ---
+python-dotenv>=1.0
+
+# --- Audio in / analysis ---
+numpy>=1.24,<2          # <2 keeps tflite-runtime (pulled in by openwakeword on Linux) working
+sounddevice>=0.4.6
+soundfile>=0.12
+librosa>=0.10           # voice emotion features
+
+# --- Wake word (runs locally) ---
+openwakeword>=0.6
+onnxruntime>=1.16
+
+# --- Voice output ---
+edge-tts>=6.1           # natural Marathi / Hindi / English voices
+gTTS>=2.5               # fallback voice
+pygame>=2.5             # audio playback + face display on the TFT
+
+# --- Cloud: alerts, location, guardian push notifications ---
+firebase-admin>=6.5
+requests>=2.31          # Telegram backup alert
+
+# --- GPS ---
+pyserial>=3.5
+pynmea2>=1.19
+
+# --- Panic button (Raspberry Pi only) ---
+gpiozero>=2.0; platform_machine == "aarch64" or platform_machine == "armv7l"
+
+# --- Tests ---
+pytest>=8,<9           # pytest 9.2 crashes on Python 3.10 (INTERNALERROR NodeId._str_cache)

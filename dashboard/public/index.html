@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MannMitra – Guardian Dashboard</title>
+  <meta name="theme-color" content="#0e1220">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="firebase-config.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"> MannMitra <span>Guardian</span></div>
+    <button id="logout" class="ghost hidden">Sign out</button>
+  </header>
+
+  <!-- ===== Sign in / sign up ===== -->
+  <main id="auth-view" class="hidden">
+    <section class="card auth">
+      <h1>Trusted contact sign in</h1>
+      <p class="muted">Sign in to receive alerts and location updates from the student's MannMitra device.</p>
+      <form id="auth-form">
+        <label id="name-row" class="hidden">Your name <input id="name" autocomplete="name"></label>
+        <label>Email <input id="email" type="email" required autocomplete="email"></label>
+        <label>Password <input id="password" type="password" required minlength="6" autocomplete="current-password"></label>
+        <button type="submit" id="auth-submit">Sign in</button>
+        <p class="error" id="auth-error"></p>
+      </form>
+      <p class="muted small">
+        <a href="#" id="toggle-mode">New here? Create an account</a>
+      </p>
+    </section>
+  </main>
+
+  <!-- ===== Dashboard ===== -->
+  <main id="app-view" class="hidden">
+    <div id="banner" class="banner hidden"></div>
+
+    <section id="no-device" class="card hidden">
+      <h2>No device linked yet</h2>
+      <p>Ask the student to run this on the MannMitra device:</p>
+      <pre id="link-cmd"></pre>
+      <p class="muted small">This page updates by itself once it is linked.</p>
+    </section>
+
+    <div id="grid" class="grid hidden">
+      <section class="card">
+        <div class="row">
+          <h2 id="student-name">Student</h2>
+          <span id="online" class="pill">…</span>
+        </div>
+        <p class="muted small" id="last-seen"></p>
+        <div class="actions">
+          <button id="request-location">📍 Request location</button>
+          <button id="enable-notify" class="ghost">🔔 Enable notifications</button>
+        </div>
+        <p class="small" id="request-status"></p>
+        <p class="muted small" id="notify-status"></p>
+      </section>
+
+      <section class="card map-card">
+        <div class="row"><h2>Location</h2><span class="muted small" id="loc-time"></span></div>
+        <div id="map"></div>
+      </section>
+
+      <section class="card">
+        <h2>Alerts</h2>
+        <ul id="alerts" class="list"><li class="muted">No alerts yet.</li></ul>
+      </section>
+
+      <section class="card">
+        <h2>Recent mood</h2>
+        <p class="muted small">Estimated from conversations. Only the mood is stored, never what was said.</p>
+        <div id="moods" class="moods"><span class="muted">No data yet.</span></div>
+      </section>
+    </div>
+  </main>
+
+  <main id="loading-view"><p class="muted center">Loading…</p></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

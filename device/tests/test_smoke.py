@@ -1,0 +1,103 @@
+"""Offline tests: no API keys, microphone or network needed.  Run:  cd device && python -m pytest"""
+import os
+
+import numpy as np
+import pytest
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+from mannmitra import config
+from mannmitra.brain import parse_reply
+from mannmitra.display import EXPRESSIONS, FaceDisplay
+from mannmitra.emotion import VoiceEmotionAnalyzer
+from mannmitra.prompts import PHRASES, build_system_prompt, phrase
+from mannmitra.safety import is_emergency, parse_yes_no
+
+
+@pytest.mark.parametrize("text", [
+    "MannMitra help!", "This is an emergency", "please save me", "I'm in danger",
+    "call my guardian", "मुझे बचाओ", "मला वाचवा", "bachao",
+])
+def test_emergency_detected(text):
+    assert is_emergency(text)
+
+
+@pytest.mark.parametrize("text", [
+    "help me with calculus", "can you help me understand recursion", "I feel sad today",
+    "मला गणित समजावून सांग", "मुझे फिजिक्स में मदद चाहिए",
+])
+def test_normal_requests_are_not_emergencies(text):
+    assert not is_emergency(text)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("yes", True), ("Yes please share it", True), ("हाँ", True), ("हो, पाठवा", True), ("ok", True),
+    ("no", False), ("नहीं", False), ("नाही", False), ("nako", False), ("no, don't", False),
+    ("what is photosynthesis", None),
+])
+def test_yes_no(text, expected):
+    assert parse_yes_no(text) is expected
+
+
+def test_parse_reply_valid():
+    r = parse_reply('{"reply":"नमस्कार","language":"mr","emotion":"happy","expression":"happy",'
+                    '"intent":"chat","alert":false}', "en")
+    assert r == {"reply": "नमस्कार", "language": "mr", "emotion": "happy",
+                 "expression": "happy", "intent": "chat", "alert": False}
+
+
+def test_parse_reply_repairs_bad_output():
+    r = parse_reply("not json at all", "hi")
+    assert r["reply"] == "not json at all" and r["language"] == "hi" and r["alert"] is False
+    r = parse_reply('{"reply":"x","emotion":"crisis","expression":"weird","alert":"yes"}', "en")
+    assert r["intent"] == "crisis" and r["expression"] == "caring" and r["alert"] is False
+
+
+def test_phrases_have_all_languages():
+    for key, table in PHRASES.items():
+        assert set(table) == {"en", "hi", "mr"}, key
+    assert "Aarav" in phrase("greeting", "mr", name="Aarav")
+
+
+def test_system_prompt_mentions_helpline():
+    p = build_system_prompt("Aarav", "9800000000")
+    assert "14416" in p and "9800000000" in p and "Aarav" in p
+
+
+def test_voice_emotion_baseline():
+    sr = 16000
+    t = np.linspace(0, 2, 2 * sr, endpoint=False)
+    calm = (0.05 * np.sin(2 * np.pi * 150 * t)).astype(np.float32)
+    loud = (0.4 * np.sin(2 * np.pi * 260 * t) * (1 + 0.5 * np.sin(2 * np.pi * 6 * t))).astype(np.float32)
+    analyzer = VoiceEmotionAnalyzer(sr)
+    assert analyzer.analyze(calm)["arousal"] == "normal"   # first utterance sets the baseline
+    assert analyzer.analyze(loud)["arousal"] == "high"
+
+
+def test_every_face_draws():
+    import pygame
+
+    pygame.display.init()
+    pygame.font.init()
+    screen = pygame.Surface((480, 320))
+    font = pygame.font.Font(None, 24)
+    face = FaceDisplay(config.load())
+    for expr in EXPRESSIONS:
+        for talking in (False, True):
+            face.set(expression=expr, caption=expr, talking=talking, online=True)
+            face.draw(screen, font, now=1000.0)
+    pygame.quit()
+
+
+def test_cloud_disabled_is_safe(tmp_path):
+    from mannmitra.cloud import Cloud
+
+    cfg = config.load()
+    cfg.firebase_enabled = False
+    cfg.data_dir = tmp_path
+    events = []
+    cloud = Cloud(cfg, on_event=lambda *e: events.append(e))
+    cloud.start()
+    assert cloud.send_alert("button", "test", "neutral", None) is False
+    cloud.stop()

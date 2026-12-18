@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---- secrets: NEVER commit ----
+.env
+device/secrets/*
+!device/secrets/README.txt
+*service-account*.json
+*firebase-adminsdk*.json
+
+# runtime data (TTS cache, offline alert queue, logs)
+device/data/
+
+# firebase CLI cache
+dashboard/.firebase/

@@ -1,0 +1,47 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "guardians": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "profile": { ".write": "auth != null && auth.uid === $uid" },
+        "fcmTokens": { ".write": "auth != null && auth.uid === $uid" }
+      }
+    },
+
+    "devices": {
+      "$deviceId": {
+        ".read": "auth != null && data.child('guardianUid').val() === auth.uid",
+        "locationRequest": {
+          ".write": "auth != null && root.child('devices').child($deviceId).child('guardianUid').val() === auth.uid",
+          ".validate": "newData.child('status').val() === 'pending' && newData.child('requestedAt').isNumber()"
+        }
+      }
+    },
+
+    "alerts": {
+      "$deviceId": {
+        ".read": "auth != null && root.child('devices').child($deviceId).child('guardianUid').val() === auth.uid",
+        ".indexOn": ["createdAt"],
+        "$alertId": {
+          "status": {
+            ".write": "auth != null && root.child('devices').child($deviceId).child('guardianUid').val() === auth.uid",
+            ".validate": "newData.val() === 'acknowledged'"
+          },
+          "acknowledgedAt": {
+            ".write": "auth != null && root.child('devices').child($deviceId).child('guardianUid').val() === auth.uid",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+
+    "moods": {
+      "$deviceId": {
+        ".read": "auth != null && root.child('devices').child($deviceId).child('guardianUid').val() === auth.uid"
+      }
+    }
+  }
+}

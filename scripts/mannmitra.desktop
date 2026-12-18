@@ -1,0 +1,7 @@
+[Desktop Entry]
+# Starts MannMitra full-screen on the TFT when the Raspberry Pi desktop logs in.
+# Installed by scripts/setup_pi.sh into ~/.config/autostart/
+Type=Application
+Name=MannMitra
+Exec=bash -c "sleep 8; cd $HOME/MannMitra/device && $HOME/MannMitra/.venv/bin/python -m mannmitra run --mode wakeword --fullscreen >> $HOME/MannMitra/device/data/mannmitra.log 2>&1"
+X-GNOME-Autostart-enabled=true

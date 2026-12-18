@@ -85,6 +85,12 @@ class Config:
     fullscreen: bool
     display_width: int
     display_height: int
+    display_type: str              # window (HDMI/desktop) | ili9341 (small SPI TFT)
+    tft_cs_pin: int
+    tft_dc_pin: int
+    tft_rst_pin: int
+    tft_rotation: int
+    tft_baudrate: int
 
     # --- Firebase ---
     firebase_enabled: bool
@@ -149,6 +155,12 @@ def load() -> Config:
         fullscreen=_bool("DISPLAY_FULLSCREEN", False),
         display_width=_int("DISPLAY_WIDTH", 480),
         display_height=_int("DISPLAY_HEIGHT", 320),
+        display_type=_str("DISPLAY_TYPE", "window").lower(),
+        tft_cs_pin=_int("TFT_CS_PIN", 5),
+        tft_dc_pin=_int("TFT_DC_PIN", 24),
+        tft_rst_pin=_int("TFT_RST_PIN", 25),
+        tft_rotation=_int("TFT_ROTATION", 90),
+        tft_baudrate=_int("TFT_BAUDRATE", 24000000),
         firebase_enabled=_bool("FIREBASE_ENABLED", True),
         firebase_credentials=creds_path,
         firebase_db_url=_str("FIREBASE_DB_URL"),

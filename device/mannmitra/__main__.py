@@ -26,7 +26,7 @@ def _setup_logging(verbose: bool) -> None:
 
 def cmd_run(cfg, args) -> int:
     from .assistant import MannMitra
-    from .display import FaceDisplay, NullDisplay
+    from .display import FaceDisplay, NullDisplay, SPIFaceDisplay
 
     if args.mode:
         cfg.trigger_mode = args.mode
@@ -36,7 +36,12 @@ def cmd_run(cfg, args) -> int:
     if args.fullscreen:
         cfg.fullscreen = True
     use_display = cfg.display_enabled and not args.no_display
-    display = FaceDisplay(cfg) if use_display else NullDisplay()
+    if not use_display:
+        display = NullDisplay()
+    elif cfg.display_type == "ili9341":
+        display = SPIFaceDisplay(cfg)
+    else:
+        display = FaceDisplay(cfg)
 
     app = MannMitra(cfg, display, use_cloud=not args.no_cloud)
     stop = threading.Event()

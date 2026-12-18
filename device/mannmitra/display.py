@@ -89,6 +89,9 @@ class FaceDisplay:
 
     # ---------- drawing ----------
     def draw(self, screen, font, now: float):
+        self._draw(screen, font, now)
+
+    def _draw(self, screen, font, now: float):
         import pygame
 
         with self._lock:
@@ -210,3 +213,70 @@ class FaceDisplay:
         if caption:
             img = font.render(caption, True, TEXT)
             screen.blit(img, (int((W - img.get_width()) / 2), int(H - img.get_height() - 8)))
+
+
+class SPIFaceDisplay(FaceDisplay):
+    """Same animated face, drawn off-screen with pygame and pushed to a small SPI TFT
+    (ILI9341, 240x320) through Adafruit's rgb_display library, like a normal Pi TFT project.
+    No desktop window is needed, so it also works when started over SSH or at boot.
+
+    Wiring (BCM numbers, set in .env): CS=TFT_CS_PIN, DC=TFT_DC_PIN, RESET=TFT_RST_PIN,
+    plus SPI0 MOSI (GPIO10), SCLK (GPIO9), VCC 3.3V, GND, LED (backlight) to 3.3V.
+    """
+
+    FPS = 12
+
+    def __init__(self, cfg, tft=None):
+        super().__init__(cfg)
+        self._tft = tft  # injectable for tests
+
+    def _size(self) -> tuple[int, int]:
+        landscape = self.cfg.tft_rotation in (90, 270)
+        return (320, 240) if landscape else (240, 320)
+
+    def _open_tft(self):
+        import board
+        import digitalio
+        import adafruit_rgb_display.ili9341 as ili9341
+
+        def pin(n):
+            return digitalio.DigitalInOut(getattr(board, f"D{n}"))
+
+        return ili9341.ILI9341(
+            board.SPI(),
+            cs=pin(self.cfg.tft_cs_pin),
+            dc=pin(self.cfg.tft_dc_pin),
+            rst=pin(self.cfg.tft_rst_pin),
+            baudrate=self.cfg.tft_baudrate,
+            width=240,
+            height=320,
+            rotation=self.cfg.tft_rotation,
+        )
+
+    def render_frame(self, surface, font, now: float):
+        """Draw one face frame and return it as a PIL image sized for the TFT."""
+        import pygame
+        from PIL import Image
+
+        self.draw(surface, font, now)
+        return Image.frombytes("RGB", surface.get_size(), pygame.image.tobytes(surface, "RGB"))
+
+    def run(self, stop_event: threading.Event):
+        import pygame
+
+        pygame.font.init()
+        tft = self._tft or self._open_tft()
+        w, h = self._size()
+        surface = pygame.Surface((w, h))
+        font = pygame.font.Font(None, max(18, h // 11))
+        frame_time = 1.0 / self.FPS
+        try:
+            while not stop_event.is_set():
+                start = time.time()
+                tft.image(self.render_frame(surface, font, start))
+                time.sleep(max(0.0, frame_time - (time.time() - start)))
+        finally:
+            try:
+                tft.fill(0)
+            except Exception:
+                pass

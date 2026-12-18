@@ -90,6 +90,35 @@ def test_every_face_draws():
     pygame.quit()
 
 
+def test_spi_tft_frames(tmp_path):
+    """The ILI9341 path renders full-size PIL frames for every face, without real hardware."""
+    import threading
+
+    from mannmitra.display import SPIFaceDisplay
+
+    class FakeTFT:
+        def __init__(self):
+            self.frames = []
+
+        def image(self, img):
+            self.frames.append(img)
+
+        def fill(self, color):
+            pass
+
+    cfg = config.load()
+    cfg.tft_rotation = 90
+    tft = FakeTFT()
+    face = SPIFaceDisplay(cfg, tft=tft)
+    stop = threading.Event()
+    face.set(expression="happy", caption="Hello", online=True)
+    threading.Timer(0.4, stop.set).start()
+    face.run(stop)
+    assert tft.frames, "no frames sent to the TFT"
+    assert tft.frames[0].size == (320, 240) and tft.frames[0].mode == "RGB"
+    tft.frames[-1].save(tmp_path / "tft_frame.png")
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

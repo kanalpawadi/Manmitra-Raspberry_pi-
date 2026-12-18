@@ -7,7 +7,11 @@ echo "== System packages =="
 sudo apt-get update
 sudo apt-get install -y python3-venv python3-dev libportaudio2 libsndfile1 ffmpeg \
   libsdl2-2.0-0 libsdl2-mixer-2.0-0 libsdl2-ttf-2.0-0 python3-lgpio alsa-utils \
-  pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth pulseaudio-utils
+  pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth pulseaudio-utils \
+  build-essential fonts-dejavu-core
+
+echo "== Enable SPI (for the ILI9341 TFT) =="
+sudo raspi-config nonint do_spi 0 || true
 # pipewire-alsa gives programs a "pipewire"/"default" audio device, so USB *and* Bluetooth
 # microphones/speakers work; libspa-0.2-bluetooth adds Bluetooth headset (mic) support.
 

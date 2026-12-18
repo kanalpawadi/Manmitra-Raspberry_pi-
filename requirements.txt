@@ -27,7 +27,12 @@ tqdm>=4
 # --- Voice output ---
 edge-tts>=6.1           # natural Marathi / Hindi / English voices
 gTTS>=2.5               # fallback voice
-pygame>=2.5             # audio playback + face display on the TFT
+pygame>=2.5             # audio playback + drawing the face
+
+# --- Small SPI TFT screen (ILI9341) on the Raspberry Pi ---
+Pillow>=10
+adafruit-circuitpython-rgb-display>=3.12; platform_machine == "aarch64" or platform_machine == "armv7l"
+adafruit-blinka>=8; platform_machine == "aarch64" or platform_machine == "armv7l"
 
 # --- Cloud: alerts, location, guardian push notifications ---
 firebase-admin>=6.5

@@ -16,6 +16,9 @@ echo "== Virtual environment =="
 python3 -m venv --system-site-packages .venv
 .venv/bin/pip install --upgrade pip
 .venv/bin/pip install -r requirements.txt
+# Without its dependencies: openwakeword would ask for tflite-runtime, which has no build for
+# newer Python on the Pi. MannMitra uses onnxruntime (installed above) for the wake word.
+.venv/bin/pip install --no-deps "openwakeword>=0.6"
 
 echo "== Config =="
 [ -f .env ] || cp .env.example .env

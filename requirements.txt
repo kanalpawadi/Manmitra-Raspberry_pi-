@@ -1,5 +1,10 @@
 # MannMitra device dependencies (Windows/Linux for development, Raspberry Pi 4B for the device)
-# Install inside the virtual environment:  pip install -r requirements.txt
+# Install inside the virtual environment (both steps):
+#   pip install -r requirements.txt
+#   pip install --no-deps openwakeword
+# openwakeword is installed WITHOUT its dependencies on purpose: on Linux it asks for
+# tflite-runtime, which has no build for newer Python (e.g. 3.13 on Raspberry Pi OS).
+# MannMitra runs the wake word with onnxruntime instead; its real dependencies are listed below.
 
 # --- AI: speech-to-text (Whisper) + responses (LLM) ---
 groq>=0.11
@@ -8,14 +13,16 @@ groq>=0.11
 python-dotenv>=1.0
 
 # --- Audio in / analysis ---
-numpy>=1.24,<2          # <2 keeps tflite-runtime (pulled in by openwakeword on Linux) working
+numpy>=1.24
 sounddevice>=0.4.6
 soundfile>=0.12
 librosa>=0.10           # voice emotion features
 
-# --- Wake word (runs locally) ---
-openwakeword>=0.6
+# --- Wake word (runs locally): dependencies of openwakeword, minus tflite-runtime ---
 onnxruntime>=1.16
+scipy>=1.3
+scikit-learn>=1
+tqdm>=4
 
 # --- Voice output ---
 edge-tts>=6.1           # natural Marathi / Hindi / English voices

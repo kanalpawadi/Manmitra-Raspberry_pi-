@@ -9,7 +9,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-OTHER_COMMANDS = {"check", "mics", "say", "link-guardian"}
+OTHER_COMMANDS = {"check", "mics", "say", "link-guardian", "setup-email"}
 
 
 def is_companion(argv: list[str]) -> bool:

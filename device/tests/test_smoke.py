@@ -314,6 +314,105 @@ def test_latin_text_is_not_labelled_marathi():
     assert SpeechToText(config.load(), client("मला मदत करा")).transcribe(audio)[1] == "mr"
 
 
+class _FakeSMTP:
+    """Stands in for Gmail: raises the queued errors first, then accepts mail."""
+    errors: list = []
+    sent: list = []
+
+    def __init__(self, *_, **__): pass
+    def quit(self): pass
+    def close(self): pass
+
+    def login(self, user, password):
+        assert " " not in password
+        if self.errors:
+            raise self.errors.pop(0)
+
+    def send_message(self, msg):
+        self.sent.append(msg)
+        return {}
+
+
+def _mailer(monkeypatch, errors=()):
+    from mannmitra import email_alert
+
+    _FakeSMTP.errors, _FakeSMTP.sent = list(errors), []
+    monkeypatch.setattr(email_alert.smtplib, "SMTP_SSL", _FakeSMTP)
+    monkeypatch.setattr(email_alert.EmailAlert, "RETRY_SECONDS", 0.05)
+    cfg = config.load()
+    cfg.alert_email_from, cfg.alert_email_app_password = "me@gmail.com", "abcd efgh ijkl mnop"
+    cfg.alert_email_to = "mom@example.com, dad@example.com"
+    return email_alert.EmailAlert(cfg)
+
+
+def test_email_alert_content(monkeypatch):
+    mail = _mailer(monkeypatch)
+    assert mail.send_alert("मला वाचवा", "sad", {"lat": 18.5, "lng": 73.8}).result(timeout=3) is True
+    msg = _FakeSMTP.sent[0]
+    body = msg.get_content()
+    assert msg["To"] == "mom@example.com, dad@example.com"
+    assert "मला वाचवा" in body and "q=18.5,73.8" in body
+    assert "abcd" not in msg.as_string()
+
+
+def test_email_retries_without_internet_but_not_on_wrong_password(monkeypatch):
+    import smtplib
+    import time
+
+    mail = _mailer(monkeypatch, [OSError("no internet"), OSError("no internet")])
+    assert mail.send_alert("help", None, None).result(timeout=3) is False  # first try failed...
+    deadline = time.time() + 3
+    while not _FakeSMTP.sent and time.time() < deadline:
+        time.sleep(0.02)
+    assert len(_FakeSMTP.sent) == 1  # ...and it was sent once the connection came back
+
+    mail = _mailer(monkeypatch, [smtplib.SMTPAuthenticationError(535, b"bad")])
+    assert mail.send_alert("help", None, None).result(timeout=3) is False
+    time.sleep(0.2)
+    assert not _FakeSMTP.sent and not mail.retrying
+
+
+@pytest.mark.parametrize("cloud_ok, cloud_on, errors, location, expected", [
+    (True, True, [], {"lat": 1, "lng": 2}, "alert_sent"),
+    (True, True, [], None, "alert_sent_no_location"),
+    (False, False, [], None, "alert_sent_no_location"),          # only the email got through
+    (False, False, [OSError("offline")] * 3, None, "alert_queued"),
+    (False, False, ["auth"], None, "alert_failed"),              # never claim help is coming when it is not
+])
+def test_alert_says_what_really_happened(monkeypatch, cloud_ok, cloud_on, errors, location, expected):
+    import smtplib
+    from types import SimpleNamespace
+
+    app, _ = _voice_app([])
+    app.email = _mailer(monkeypatch, [smtplib.SMTPAuthenticationError(535, b"") if e == "auth" else e for e in errors])
+    app.gps = SimpleNamespace(get_location=lambda: location)
+    app.cloud = SimpleNamespace(send_alert=lambda *_: cloud_ok, enabled=cloud_on)
+    app.telegram = SimpleNamespace(send=lambda *_: False)
+    said = []
+    app.speaker.say = lambda text, *_, **__: said.append(text)
+    app.raise_alert("voice", "help help")
+    assert said == [phrase(expected, "en")]
+
+
+@pytest.mark.parametrize("errors, code", [([], 0), (["auth"], 1)])
+def test_setup_email_saves_only_working_settings(monkeypatch, tmp_path, capsys, errors, code):
+    import getpass
+    import smtplib
+
+    from mannmitra.__main__ import cmd_setup_email
+
+    _mailer(monkeypatch, [smtplib.SMTPAuthenticationError(535, b"") for _ in errors])
+    (tmp_path / ".env").write_text("STUDENT_NAME=Aarav\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
+    answers = iter(["me@gmail.com", "mom@example.com"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    monkeypatch.setattr(getpass, "getpass", lambda *_: "abcd efgh ijkl mnop")
+    assert cmd_setup_email(config.load(), None) == code
+    saved = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert ("ALERT_EMAIL_TO" in saved) == (code == 0) and "STUDENT_NAME=Aarav" in saved
+    assert "abcdefgh" not in capsys.readouterr().out
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

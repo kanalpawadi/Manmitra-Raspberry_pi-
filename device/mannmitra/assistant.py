@@ -15,7 +15,7 @@ import queue
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
 from .brain import face_for
 from .prompts import phrase
@@ -88,6 +88,7 @@ class MannMitra:
         from .audio_io import Recorder
         from .brain import Brain
         from .cloud import Cloud
+        from .email_alert import EmailAlert
         from .emotion import VoiceEmotionAnalyzer
         from .gps import GPSReader
         from .panic_button import start_panic_button
@@ -118,6 +119,7 @@ class MannMitra:
         self.speaker = Speaker(cfg)
         self.gps = GPSReader(cfg)
         self.telegram = TelegramAlert(cfg)
+        self.email = EmailAlert(cfg)
         if not use_cloud:
             cfg.firebase_enabled = False
         self.cloud = Cloud(cfg, on_event=lambda kind, data: self.events.put((kind, data)))
@@ -350,16 +352,23 @@ class MannMitra:
         self.display.set(expression="alert", caption="Sending alert...")
         location = self.gps.get_location()
         mood = mood or self.last_emotion
+        email_job = self.email.send_alert(message, mood, location)  # runs while the dashboard alert is sent
         delivered = self.cloud.send_alert(kind, message, mood, location)
         maps = f"\nhttps://maps.google.com/?q={location['lat']},{location['lng']}" if location else ""
         tg = self.telegram.send(f"🚨 MannMitra alert from {self.cfg.student_name}: {message}{maps}", location)
 
-        if delivered or tg:
-            self._say(phrase("alert_sent", self.lang), "caring", cache=True)
-        elif self.cloud.enabled:
+        sent = delivered or tg
+        if not sent:  # wait for the email only when nothing else got through
+            try:
+                sent = email_job.result(timeout=20)
+            except TimeoutError:
+                pass
+        if sent:
+            self._say(phrase("alert_sent" if location else "alert_sent_no_location", self.lang), "caring", cache=True)
+        elif self.cloud.enabled or self.email.retrying or not email_job.done():
             self._say(phrase("alert_queued", self.lang), "caring", cache=True)
         else:
-            log.warning("Alert could not be delivered: Firebase and Telegram are both unconfigured")
+            log.warning("Alert could not be delivered: Firebase, email and Telegram are not configured or were rejected")
             self._say(phrase("alert_failed", self.lang), "caring", cache=True)
 
     def _answer_location(self, share: bool):

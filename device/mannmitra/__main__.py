@@ -6,6 +6,7 @@
   python -m mannmitra mics                  list microphones
   python -m mannmitra say "नमस्कार" --lang mr  speak a sentence
   python -m mannmitra link-guardian EMAIL   link a dashboard account to this device
+  python -m mannmitra setup-email           set up email alerts (Gmail) and send a test email
 """
 from __future__ import annotations
 
@@ -125,6 +126,20 @@ def cmd_check(cfg, args) -> int:
     else:
         print("  - not configured (optional while developing)")
 
+    print("== Email alerts ==")
+    from .email_alert import EmailAlert
+
+    mail = EmailAlert(cfg)
+    if mail.enabled:
+        try:
+            mail.check_login()
+            print(f"  ✓ ready, {len(mail.recipients)} recipient(s)")
+        except Exception as exc:
+            print(f"  ✗ {type(exc).__name__}: run  python -m mannmitra setup-email")
+            ok = False
+    else:
+        print("  - not set up (optional): run  python -m mannmitra setup-email")
+
     print("== GPS ==")
     print(f"  {'port ' + cfg.gps_port if cfg.gps_port else '- GPS_PORT not set'}"
           f"{' / simulated location set' if cfg.sim_lat is not None else ''}")
@@ -154,6 +169,49 @@ def cmd_link(cfg, args) -> int:
     return 0
 
 
+def cmd_setup_email(cfg, args) -> int:
+    import getpass
+    import os
+    import re
+    import smtplib
+
+    from dotenv import set_key
+
+    from .email_alert import EmailAlert
+
+    print("Email alerts use a Gmail App Password (16 letters), not your normal password.\n"
+          "Create one at https://myaccount.google.com/apppasswords (2-Step Verification must be on).\n")
+    cfg.alert_email_from = input("Gmail address to send from: ").strip()
+    cfg.alert_email_app_password = getpass.getpass("App Password (stays hidden while you type or paste): ").replace(" ", "")
+    cfg.alert_email_to = input("Trusted contact email(s), separated by commas: ").strip()
+
+    mail = EmailAlert(cfg)
+    bad = [a for a in [mail.sender, *mail.recipients] if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", a)]
+    if not mail.enabled or bad:
+        print(f"Not saved: {'check this address: ' + ', '.join(bad) if bad else 'all three answers are needed'}")
+        return 1
+    print("\nSending a test email...")
+    try:
+        mail.send_now(f"MannMitra test: email alerts for {cfg.student_name}",
+                      f"This is only a test, nobody needs help.\n\nYou will get an email like this if "
+                      f"{cfg.student_name} asks MannMitra for help.")
+    except smtplib.SMTPAuthenticationError:
+        print("✗ Google did not accept it. Use the App Password, and check it belongs to this Gmail address. Nothing saved.")
+        return 1
+    except Exception as exc:
+        print(f"✗ Could not send ({exc}). Check the internet and try again. Nothing saved.")
+        return 1
+
+    env = config.ROOT_DIR / ".env"
+    for key, value in (("ALERT_EMAIL_FROM", cfg.alert_email_from),
+                       ("ALERT_EMAIL_APP_PASSWORD", cfg.alert_email_app_password),
+                       ("ALERT_EMAIL_TO", cfg.alert_email_to)):
+        set_key(str(env), key, value)
+    os.chmod(env, 0o600)
+    print("✓ Test email sent and settings saved. Ask the trusted contact to check Spam too.")
+    return 0
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Devanagari in the Windows console
@@ -176,6 +234,8 @@ def main(argv=None) -> int:
     link = sub.add_parser("link-guardian", help="link a dashboard account to this device")
     link.add_argument("email")
 
+    sub.add_parser("setup-email", help="set up email alerts through Gmail and send a test")
+
     parser.set_defaults(mode=None, no_display=False, no_cloud=False, fullscreen=False)
     args = parser.parse_args(argv)
     _setup_logging(args.verbose)
@@ -183,7 +243,8 @@ def main(argv=None) -> int:
 
     if args.command in (None, "run"):
         return cmd_run(cfg, args)
-    return {"check": cmd_check, "mics": cmd_mics, "say": cmd_say, "link-guardian": cmd_link}[args.command](cfg, args)
+    return {"check": cmd_check, "mics": cmd_mics, "say": cmd_say, "link-guardian": cmd_link,
+            "setup-email": cmd_setup_email}[args.command](cfg, args)
 
 
 if __name__ == "__main__":

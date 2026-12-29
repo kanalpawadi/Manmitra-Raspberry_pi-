@@ -111,6 +111,11 @@ class Config:
     # --- Panic button ---
     panic_button_pin: int | None
 
+    # --- Email alert (Gmail) ---
+    alert_email_from: str
+    alert_email_app_password: str
+    alert_email_to: str            # one or more addresses, separated by commas
+
     # --- Telegram backup alert ---
     telegram_bot_token: str
     telegram_chat_id: str
@@ -176,6 +181,9 @@ def load() -> Config:
         sim_lat=_float("SIM_LAT", None),
         sim_lng=_float("SIM_LNG", None),
         panic_button_pin=_int("PANIC_BUTTON_PIN", None),
+        alert_email_from=_str("ALERT_EMAIL_FROM"),
+        alert_email_app_password=_str("ALERT_EMAIL_APP_PASSWORD"),
+        alert_email_to=_str("ALERT_EMAIL_TO"),
         telegram_bot_token=_str("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=_str("TELEGRAM_CHAT_ID"),
         data_dir=data_dir,

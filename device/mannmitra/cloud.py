@@ -4,6 +4,8 @@ Database layout (Realtime Database):
   devices/{deviceId}        name, studentName, guardianUid, lastSeen, location{}, locationRequest{}
   alerts/{deviceId}/{id}    type, message, mood, location{}, createdAt, status(new|acknowledged)
   moods/{deviceId}/{id}     emotion, time
+  phoneLocations/{deviceId} lat, lng, accuracy, time (sent by the student's phone, share.html)
+  students/{uid}            deviceId
   guardians/{uid}           profile{name,email}, deviceId, fcmTokens{token: true}
 
 The device uses the Admin SDK (service account). The guardian dashboard is limited by
@@ -40,6 +42,7 @@ class Cloud:
         self._stop = threading.Event()
         self._listeners = []
         self._last_request_at = None
+        self._phone: dict | None = None  # last known phone location, also used when offline
 
         if not cfg.firebase_enabled:
             log.info("Firebase disabled (FIREBASE_ENABLED=false): alerts are only printed/sent to Telegram")
@@ -65,6 +68,7 @@ class Cloud:
 
         self.device_ref = db.reference(f"devices/{self.cfg.device_id}")
         self._heartbeat(first=True)
+        threading.Thread(target=self._refresh_phone, daemon=True, name="phone-location").start()
         threading.Thread(target=self._heartbeat_loop, daemon=True, name="cloud-heartbeat").start()
         threading.Thread(target=self._retry_loop, daemon=True, name="cloud-retry").start()
         try:
@@ -98,6 +102,7 @@ class Cloud:
     def _heartbeat_loop(self) -> None:
         while not self._stop.wait(self.HEARTBEAT_SECONDS):
             self._heartbeat()
+            self._refresh_phone()
 
     # ------------------------------------------------------------------ alerts + offline queue
     def _load_queue(self) -> list:
@@ -190,6 +195,30 @@ class Cloud:
             except Exception as exc:
                 log.warning("Push notification failed: %s", exc)
 
+    # ------------------------------------------------------------------ phone location
+    def _refresh_phone(self) -> None:
+        from firebase_admin import db
+
+        try:
+            data = db.reference(f"phoneLocations/{self.cfg.device_id}").get()
+        except Exception as exc:
+            log.debug("Phone location not refreshed: %s", exc)
+            return  # keep the last known one
+        if isinstance(data, dict) and {"lat", "lng", "time"} <= data.keys():
+            self._phone = {"lat": data["lat"], "lng": data["lng"], "accuracy": data.get("accuracy", 0),
+                           "time": int(data["time"]), "source": "phone"}
+        else:
+            self._phone = None  # sharing was stopped
+
+    def phone_location(self, wait_seconds: float = 3.0) -> dict | None:
+        """The student's phone position, refreshed first if that is quick."""
+        if not self.enabled:
+            return None
+        job = threading.Thread(target=self._refresh_phone, daemon=True, name="phone-location")
+        job.start()
+        job.join(wait_seconds)
+        return dict(self._phone) if self._phone else None
+
     # ------------------------------------------------------------------ location sharing
     def _on_location_request(self, event) -> None:
         try:
@@ -240,6 +269,22 @@ class Cloud:
             log.debug("Mood log failed: %s", exc)
 
     # ------------------------------------------------------------------ setup helper
+    def link_student(self, email: str) -> str:
+        """Let this account's phone send its location to this device (only one phone at a time)."""
+        from firebase_admin import auth, db
+
+        if not self.enabled:
+            raise RuntimeError("Firebase is not configured; check .env and the service-account file")
+        user = auth.get_user_by_email(email)
+        device = db.reference(f"devices/{self.cfg.device_id}")
+        old = device.child("studentUid").get()
+        if old and old != user.uid:
+            db.reference(f"students/{old}/deviceId").delete()
+            db.reference(f"phoneLocations/{self.cfg.device_id}").delete()
+        device.update({"studentUid": user.uid})
+        db.reference(f"students/{user.uid}/deviceId").set(self.cfg.device_id)
+        return user.uid
+
     def link_guardian(self, email: str) -> str:
         from firebase_admin import auth, db
 

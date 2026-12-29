@@ -60,6 +60,15 @@ class EmailAlert:
                  f"Time: {time.strftime('%d %b %Y, %I:%M %p')}"]
         if location:
             lines.append(f"Location: https://maps.google.com/?q={location['lat']},{location['lng']}")
+            source = {"phone": "phone GPS", "gps": "GPS module", "laptop": "laptop Wi-Fi"}.get(location.get("source"))
+            minutes = max(0, round((time.time() * 1000 - location.get("time", 0)) / 60000))
+            if source:
+                age = "just now" if minutes < 2 else f"{minutes} minutes ago" if minutes < 120 \
+                    else f"about {round(minutes / 60)} hours ago"
+                near = f", accurate to about {location['accuracy']} m" if location.get("accuracy") else ""
+                lines.append(f"Location source: {source}, {age}{near}")
+            if minutes > 15 and source:
+                lines.append(f"This location is old: {name} may have moved since then.")
             if location.get("source") == "simulated":
                 lines.append("(This is a test location, not a real one.)")
         else:

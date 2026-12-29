@@ -6,6 +6,7 @@
   python -m mannmitra mics                  list microphones
   python -m mannmitra say "नमस्कार" --lang mr  speak a sentence
   python -m mannmitra link-guardian EMAIL   link a dashboard account to this device
+  python -m mannmitra link-student EMAIL    let this account's phone send its location (share.html)
   python -m mannmitra setup-email           set up email alerts (Gmail) and send a test email
 """
 from __future__ import annotations
@@ -143,6 +144,13 @@ def cmd_check(cfg, args) -> int:
     print("== GPS ==")
     print(f"  {'port ' + cfg.gps_port if cfg.gps_port else '- GPS_PORT not set'}"
           f"{' / simulated location set' if cfg.sim_lat is not None else ''}")
+    phone = cloud.phone_location(wait_seconds=10)
+    if phone:
+        import time
+
+        print(f"  ✓ phone location, {max(0, round((time.time() * 1000 - phone['time']) / 60000))} min old")
+    else:
+        print("  - no phone location (open share.html on the student's phone; see link-student)")
     print("\nAll required checks passed." if ok else "\nSome checks failed (see above).")
     return 0 if ok else 1
 
@@ -166,6 +174,21 @@ def cmd_link(cfg, args) -> int:
 
     uid = Cloud(cfg, on_event=lambda *_: None).link_guardian(args.email)
     print(f"Linked guardian {args.email} (uid {uid}) to device {cfg.device_id}")
+    return 0
+
+
+def cmd_link_student(cfg, args) -> int:
+    from firebase_admin import auth
+
+    from .cloud import Cloud
+
+    page = f"{cfg.dashboard_url.rstrip('/')}/share.html"
+    try:
+        Cloud(cfg, on_event=lambda *_: None).link_student(args.email)
+    except auth.UserNotFoundError:
+        print(f"No account for {args.email} yet. Open {page} on the student's phone, create it, then run this again.")
+        return 1
+    print(f"Linked. Open {page} on the student's phone, sign in as {args.email} and tap 'Share my location'.")
     return 0
 
 
@@ -234,6 +257,8 @@ def main(argv=None) -> int:
     link = sub.add_parser("link-guardian", help="link a dashboard account to this device")
     link.add_argument("email")
 
+    student = sub.add_parser("link-student", help="use this account's phone as the location source")
+    student.add_argument("email")
     sub.add_parser("setup-email", help="set up email alerts through Gmail and send a test")
 
     parser.set_defaults(mode=None, no_display=False, no_cloud=False, fullscreen=False)
@@ -244,7 +269,7 @@ def main(argv=None) -> int:
     if args.command in (None, "run"):
         return cmd_run(cfg, args)
     return {"check": cmd_check, "mics": cmd_mics, "say": cmd_say, "link-guardian": cmd_link,
-            "setup-email": cmd_setup_email}[args.command](cfg, args)
+            "link-student": cmd_link_student, "setup-email": cmd_setup_email}[args.command](cfg, args)
 
 
 if __name__ == "__main__":

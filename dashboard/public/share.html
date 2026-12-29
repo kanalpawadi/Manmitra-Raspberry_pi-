@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MannMitra – Share my location</title>
+  <meta name="theme-color" content="#0e1220">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="firebase-config.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"> MannMitra <span>My location</span></div>
+    <button id="logout" class="ghost hidden">Sign out</button>
+  </header>
+
+  <main id="loading-view"><p class="muted center">Loading…</p></main>
+
+  <main id="auth-view" class="hidden">
+    <section class="card auth">
+      <h1>Student sign in</h1>
+      <p class="muted">Use this page on your own phone, so your MannMitra knows where you are if you ask for help.</p>
+      <form id="auth-form">
+        <label>Email <input id="email" type="email" required autocomplete="email"></label>
+        <label>Password <input id="password" type="password" required minlength="6" autocomplete="current-password"></label>
+        <button type="submit" id="auth-submit">Sign in</button>
+        <p class="error" id="auth-error"></p>
+      </form>
+      <p class="muted small"><a href="#" id="toggle-mode">New here? Create an account</a></p>
+    </section>
+  </main>
+
+  <main id="app-view" class="hidden">
+    <section id="no-device" class="card auth hidden">
+      <h2>Link this account first</h2>
+      <p>Run this once on the MannMitra device:</p>
+      <pre id="link-cmd"></pre>
+      <p class="muted small">This page updates by itself once it is linked.</p>
+    </section>
+
+    <section id="share-card" class="card auth hidden">
+      <div class="row"><h1>My location</h1><span id="state" class="pill off">Off</span></div>
+      <p id="status" role="status">Your location is not being shared with your MannMitra.</p>
+      <p class="error" id="share-error"></p>
+      <button id="toggle" class="big">📍 Share my location</button>
+      <p class="muted small">Only your MannMitra device can read this. Your trusted contact sees it when you raise an
+        alert, or when they ask and you say yes.</p>
+      <p class="muted small">Keep this page open with the screen on. If you close it, MannMitra uses the last
+        location and shows how old it is. Stopping deletes it.</p>
+    </section>
+  </main>
+
+  <script type="module" src="share.js"></script>
+</body>
+</html>

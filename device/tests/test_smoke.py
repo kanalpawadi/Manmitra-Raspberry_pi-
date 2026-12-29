@@ -381,12 +381,15 @@ def test_email_retries_without_internet_but_not_on_wrong_password(monkeypatch):
 ])
 def test_alert_says_what_really_happened(monkeypatch, cloud_ok, cloud_on, errors, location, expected):
     import smtplib
+    import time
     from types import SimpleNamespace
 
     app, _ = _voice_app([])
     app.email = _mailer(monkeypatch, [smtplib.SMTPAuthenticationError(535, b"") if e == "auth" else e for e in errors])
     app.gps = SimpleNamespace(get_location=lambda: location)
-    app.cloud = SimpleNamespace(send_alert=lambda *_: cloud_ok, enabled=cloud_on)
+    if location:
+        location = {**location, "time": time.time() * 1000, "source": "gps"}
+    app.cloud = SimpleNamespace(send_alert=lambda *_: cloud_ok, enabled=cloud_on, phone_location=lambda: None)
     app.telegram = SimpleNamespace(send=lambda *_: False)
     said = []
     app.speaker.say = lambda text, *_, **__: said.append(text)
@@ -446,6 +449,36 @@ def test_greetings_are_optional(tmp_path, caplog):
     assert load_detector(cfg) is None and not caplog.records
     cfg.wake_greetings = "hello"
     assert load_detector(cfg) is None and "get_wakewords.sh" in caplog.text
+
+
+@pytest.mark.parametrize("gps_age, phone_age, expected", [
+    (None, 1, "phone"), (1, None, "gps"), (60, 1, "phone"), (1, 60, "gps"),
+    (None, 13 * 60, None), (None, None, None)])  # ages in minutes; 13 hours is too old to use
+def test_newest_real_location_wins(gps_age, phone_age, expected):
+    import time
+    from types import SimpleNamespace
+
+    def loc(source, age):
+        return None if age is None else {"lat": 1, "lng": 2, "source": source, "time": (time.time() - age * 60) * 1000}
+
+    app, _ = _voice_app([])
+    app.gps = SimpleNamespace(get_location=lambda: loc("gps", gps_age))
+    app.cloud = SimpleNamespace(phone_location=lambda: loc("phone", phone_age))
+    assert (app._location() or {}).get("source") == expected
+    app.gps = SimpleNamespace(get_location=lambda: loc("simulated", 0))
+    if phone_age == 1:
+        assert app._location()["source"] == "phone"  # a real place always beats the test location
+
+
+def test_email_shows_how_old_the_location_is(monkeypatch):
+    import time
+
+    mail = _mailer(monkeypatch)
+    place = {"lat": 18.5, "lng": 73.8, "source": "phone", "accuracy": 12, "time": (time.time() - 3000) * 1000}
+    body = mail.compose("help", None, place)[1]
+    assert "phone GPS, 50 minutes ago, accurate to about 12 m" in body and "may have moved" in body
+    place["time"] = time.time() * 1000
+    assert "just now" in mail.compose("help", None, place)[1]
 
 
 def test_cloud_disabled_is_safe(tmp_path):

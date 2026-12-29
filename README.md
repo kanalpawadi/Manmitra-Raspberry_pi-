@@ -146,5 +146,6 @@ To get later code changes on the Pi: `cd ~/MannMitra && git pull`, then reboot.
 - **Location sharing needs the student's consent.** When the guardian requests it, the device asks out loud. An unclear answer counts as "no".
 - **Nothing the student says is stored.** Only alerts and an optional mood label (`LOG_MOODS`) go to Firebase. No audio is saved.
 - **Email alerts (optional, free):** run `python -m mannmitra setup-email` to also email the trusted contact through Gmail. The email has the reason, mood, time and location.
+- **Location without a GPS module:** the student's phone can share its GPS. Create an account at `/share.html` on the dashboard site, run `python -m mannmitra link-student EMAIL` on the Pi, then tap *Share my location*. Only the device can read it; the trusted contact sees it through an alert or with the student's consent.
 - **Alerts survive internet drops.** They are queued in `device/data/pending_alerts.json` and retried every 15 s.
 - **Known limitation:** the Firebase service-account key is stored on the device so it can send push notifications on the free plan. Keep the device and the key private.

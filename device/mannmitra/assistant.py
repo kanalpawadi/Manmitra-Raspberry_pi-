@@ -350,9 +350,23 @@ class MannMitra:
         return None
 
     # ================================================================== safety actions
+    MAX_LOCATION_AGE = 12 * 3600 * 1000   # ms; older than this is more misleading than useful
+    RECENT_LOCATION = 15 * 60 * 1000      # ms; older than this, also ask the student to say where they are
+
+    def _location(self) -> dict | None:
+        """Newest real position (GPS module or the student's phone), else the test location, else None."""
+        gps, phone = self.gps.get_location(), self.cloud.phone_location()
+        now = time.time() * 1000
+        real = [loc for loc in (gps, phone)
+                if loc and loc.get("source") != "simulated" and now - loc["time"] < self.MAX_LOCATION_AGE]
+        if real:
+            return max(real, key=lambda loc: loc["time"])
+        return gps if gps and gps.get("source") == "simulated" else None
+
     def raise_alert(self, kind: str, message: str, mood: str | None = None):
         self.display.set(expression="alert", caption="Sending alert...")
-        location = self.gps.get_location()
+        location = self._location()
+        recent = bool(location) and time.time() * 1000 - location["time"] < self.RECENT_LOCATION
         mood = mood or self.last_emotion
         email_job = self.email.send_alert(message, mood, location)  # runs while the dashboard alert is sent
         delivered = self.cloud.send_alert(kind, message, mood, location)
@@ -366,7 +380,7 @@ class MannMitra:
             except TimeoutError:
                 pass
         if sent:
-            self._say(phrase("alert_sent" if location else "alert_sent_no_location", self.lang), "caring", cache=True)
+            self._say(phrase("alert_sent" if recent else "alert_sent_no_location", self.lang), "caring", cache=True)
         elif self.cloud.enabled or self.email.retrying or not email_job.done():
             self._say(phrase("alert_queued", self.lang), "caring", cache=True)
         else:
@@ -378,7 +392,7 @@ class MannMitra:
             self.cloud.answer_location_request(None, shared=False)
             self._say(phrase("location_declined", self.lang), "neutral", cache=True)
             return
-        location = self.gps.get_location()
+        location = self._location()
         self.cloud.answer_location_request(location, shared=True)
         key = "location_shared" if location else "location_unavailable"
         self._say(phrase(key, self.lang), "caring", cache=True)

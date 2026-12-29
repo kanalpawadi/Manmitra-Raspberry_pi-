@@ -150,7 +150,7 @@ function renderRequest(req) {
     pending: "⏳ Waiting for the student to answer…",
     shared: `✅ Location shared ${ago(req.respondedAt)}`,
     declined: `🙅 The student chose not to share location (${ago(req.respondedAt)})`,
-    unavailable: `⚠️ The device had no GPS fix (${ago(req.respondedAt)})`,
+    unavailable: `⚠️ No location was available (${ago(req.respondedAt)})`,
   }[req.status] || "";
   el.textContent = text;
 }
@@ -175,7 +175,7 @@ function renderLocation(loc) {
   if (!loc || loc.lat == null) { $("loc-time").textContent = "No location yet"; return; }
   const ll = [loc.lat, loc.lng];
   if (!marker) marker = L.marker(ll).addTo(map);
-  const src = { simulated: " · simulated", laptop: " · laptop Wi-Fi location", gps: " · GPS" }[loc.source] || "";
+  const src = { simulated: " · simulated", laptop: " · laptop Wi-Fi location", gps: " · GPS", phone: " · phone GPS" }[loc.source] || "";
   const acc = loc.accuracy ? ` (±${loc.accuracy} m)` : "";
   marker.setLatLng(ll).bindPopup(`As of ${fmtTime(loc.time)}${src}${acc}`);
   map.setView(ll, 16);
@@ -195,7 +195,7 @@ function renderAlerts(alerts) {
       <p>${escapeHtml(a.message)}</p>
       <p class="muted small">Mood: ${MOOD_EMOJI[a.mood] || ""} ${escapeHtml(a.mood)}
         ${a.location ? ` · <a href="#" data-lat="${a.location.lat}" data-lng="${a.location.lng}" class="show-loc">show on map</a>
-        · <a href="https://maps.google.com/?q=${a.location.lat},${a.location.lng}" target="_blank" rel="noopener">directions</a>` : " · no location"}</p>
+        · <a href="https://maps.google.com/?q=${a.location.lat},${a.location.lng}" target="_blank" rel="noopener">directions</a>${a.createdAt - a.location.time > 120000 ? ` · location was ${Math.round((a.createdAt - a.location.time) / 60000)} min old` : ""}` : " · no location"}</p>
       ${a.status === "new"
         ? `<button class="ack" data-id="${escapeHtml(a.id)}">I've seen this</button>`
         : `<p class="muted small">✔ Seen ${fmtTime(a.acknowledgedAt)}</p>`}

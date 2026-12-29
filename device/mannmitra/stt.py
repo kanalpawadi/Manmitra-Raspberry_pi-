@@ -44,5 +44,9 @@ class SpeechToText:
         if lang is None and not re.search(r"[A-Za-z\u0900-\u097F]", text):
             log.info("Ignored unsupported-language transcript (%s): %s", language, text)
             return "", None
+        # Hindi/Marathi speech is written in Devanagari. If the text is in Latin letters, the language
+        # guess is unreliable ("How much is it?" as Marathi), so let the AI decide from the words.
+        if lang in ("hi", "mr") and not re.search(r"[\u0900-\u097F]", text):
+            lang = None
         log.info("Heard (%s): %s", lang or "?", text)
         return text, lang

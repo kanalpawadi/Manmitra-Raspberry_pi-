@@ -17,6 +17,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from .brain import face_for
 from .prompts import phrase
 from .safety import is_emergency, parse_yes_no
 
@@ -315,7 +316,7 @@ class MannMitra:
         self.lang = result["language"]
         self.last_emotion = result["emotion"]
         if result["reply"]:
-            self._say(result["reply"], result["expression"])
+            self._say(result["reply"], face_for(result))
         self.cloud.log_mood(result["emotion"])
 
         if result["alert"]:

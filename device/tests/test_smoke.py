@@ -270,6 +270,50 @@ def test_steady_noise_does_not_hold_the_recording_open(monkeypatch):
     assert len(audio) / rec.sample_rate < 3.5
 
 
+def test_moods_look_different_even_while_talking_or_listening():
+    import pygame
+
+    from mannmitra.display import MOOD_COLOR
+
+    pygame.font.init()
+    font = pygame.font.Font(None, 22)
+    for state in ("still", "talking", "listening"):
+        frames = set()
+        for mood in ("neutral", *MOOD_COLOR):
+            face = FaceDisplay(config.load())
+            face._next_blink = 1e12
+            face.set(expression=mood, talking=state == "talking")
+            if state == "listening":
+                face.set(expression="listening")
+            surface = pygame.Surface((320, 240))
+            face.draw(surface, font, 1000.0)
+            frames.add(pygame.image.tobytes(surface, "RGB"))
+        assert len(frames) == len(MOOD_COLOR) + 1, state
+
+
+@pytest.mark.parametrize("emotion, intent, expected", [
+    ("sad", "chat", "sad"), ("stressed", "chat", "worried"), ("happy", "chat", "happy"),
+    ("crisis", "crisis", "caring"), ("sad", "crisis", "caring"), ("neutral", "learning", "thinking")])
+def test_face_follows_the_students_emotion(emotion, intent, expected):
+    from mannmitra.brain import face_for
+
+    assert face_for({"emotion": emotion, "intent": intent, "expression": "thinking"}) == expected
+
+
+def test_latin_text_is_not_labelled_marathi():
+    from types import SimpleNamespace
+
+    from mannmitra.stt import SpeechToText
+
+    def client(text):
+        reply = SimpleNamespace(text=text, language="Marathi")
+        return SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=lambda **_: reply)))
+
+    audio = np.zeros(16000, dtype="float32")
+    assert SpeechToText(config.load(), client("How much is it?")).transcribe(audio) == ("How much is it?", None)
+    assert SpeechToText(config.load(), client("मला मदत करा")).transcribe(audio)[1] == "mr"
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

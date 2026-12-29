@@ -38,6 +38,14 @@ def parse_reply(raw: str, fallback_lang: str) -> dict:
             "expression": expression, "intent": intent, "alert": alert}
 
 
+def face_for(result: dict) -> str:
+    """Face for a reply: the student's emotion when there is one, else the expression the AI chose."""
+    if result["intent"] == "crisis":
+        return "caring"
+    return {"sad": "sad", "stressed": "worried", "anxious": "worried", "angry": "caring",
+            "happy": "happy", "excited": "excited"}.get(result["emotion"], result["expression"])
+
+
 class Brain:
     HISTORY_TURNS = 8
 

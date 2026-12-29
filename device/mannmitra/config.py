@@ -73,6 +73,8 @@ class Config:
     silence_seconds: float
     max_record_seconds: float
     no_speech_timeout: float
+    continuous_chat: bool          # keep listening after each reply, without the wake word
+    follow_up_seconds: float       # how long to wait for the next sentence before going idle
 
     # --- Voice output ---
     tts_engine: str                # edge | gtts
@@ -144,9 +146,11 @@ def load() -> Config:
         mic_device=_device("MIC_DEVICE"),
         sample_rate=16000,
         silence_threshold=_float("SILENCE_THRESHOLD", 0.015),
-        silence_seconds=_float("SILENCE_SECONDS", 1.2),
+        silence_seconds=_float("SILENCE_SECONDS", 0.8),
         max_record_seconds=_float("MAX_RECORD_SECONDS", 15.0),
         no_speech_timeout=_float("NO_SPEECH_TIMEOUT", 6.0),
+        continuous_chat=_bool("CONTINUOUS_CHAT", True),
+        follow_up_seconds=_float("FOLLOW_UP_SECONDS", 8.0),
         tts_engine=_str("TTS_ENGINE", "edge").lower(),
         voice_en=_str("VOICE_EN", "en-IN-NeerjaNeural"),
         voice_hi=_str("VOICE_HI", "hi-IN-SwaraNeural"),

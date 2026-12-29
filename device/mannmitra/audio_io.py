@@ -45,7 +45,9 @@ class Recorder:
         except Exception as exc:  # no mic in text mode, etc.
             log.warning("Mic calibration skipped: %s", exc)
 
-    def record_utterance(self) -> np.ndarray | None:
+    def record_utterance(self, wait_seconds: float | None = None, quiet: bool = False) -> np.ndarray | None:
+        """wait_seconds: how long to wait for speech to start. quiet: hearing nothing is normal (no warning)."""
+        wait_seconds = wait_seconds or self.cfg.no_speech_timeout
         sr = self.sample_rate
         block = int(sr * self.BLOCK_SECONDS)
         pre_roll = collections.deque(maxlen=int(self.PRE_ROLL_SECONDS / self.BLOCK_SECONDS))
@@ -63,7 +65,9 @@ class Recorder:
                 elapsed += self.BLOCK_SECONDS
                 level = float(np.sqrt(np.mean(mono ** 2)))
                 peak = max(peak, level)
-                loud = level > self.threshold
+                # Once speaking, the pause is judged against the speaker's own loudness too, so steady
+                # background noise does not keep the recording open.
+                loud = level > (max(self.threshold, peak * 0.12) if started else self.threshold)
 
                 if started:
                     frames.append(mono)
@@ -76,7 +80,9 @@ class Recorder:
                     frames.append(mono)
                 else:
                     pre_roll.append(mono)
-                    if elapsed >= self.cfg.no_speech_timeout:
+                    if elapsed >= wait_seconds:
+                        if quiet:
+                            return None
                         log.warning("No speech heard: loudest level %.4f, needed %.4f. If you did speak, check the "
                                     "microphone or lower SILENCE_THRESHOLD in .env", peak, self.threshold)
                         return None

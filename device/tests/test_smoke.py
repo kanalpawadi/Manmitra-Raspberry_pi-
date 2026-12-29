@@ -173,6 +173,103 @@ def test_finds_only_other_companion_processes(tmp_path):
     assert sorted(find_others(tmp_path)) == [900001, 900002]
 
 
+def test_split_for_speech_keeps_every_word():
+    from mannmitra.tts import split_for_speech
+
+    long_first = ("Newton's first law says an object at rest stays at rest, and an object in motion keeps moving "
+                  "unless a force acts on it. Think of a ball. It stops because of friction.")
+    no_comma = ("The first law says that an object will stay still or keep moving in a straight line at the same "
+                "speed unless a force acts on it.")
+    for text in (long_first, no_comma, "Sure! Let's start.", "ठीक आहे। आपण अभ्यास करूया। तयार आहात का?", "Hello"):
+        parts = split_for_speech(text)
+        assert " ".join(parts) == text
+        assert len(parts[0]) <= 80
+    assert split_for_speech("  ") == []
+
+
+def _voice_app(turns, continuous=True):
+    """A MannMitra with fake mic, speech recognition, AI and speaker; returns it and a call log."""
+    import queue
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from mannmitra.assistant import MannMitra
+    from mannmitra.display import NullDisplay
+
+    calls = []
+    turns = iter(turns)
+    app = MannMitra.__new__(MannMitra)
+    app.cfg = config.load()
+    app.cfg.continuous_chat = continuous
+    app.display, app.events, app.lang = NullDisplay(), queue.Queue(), "en"
+    app.pending, app.voice_mode, app.last_emotion, app.busy = None, True, "neutral", False
+    app._chat_over, app._noise_turns, app._heard_at, app._face_gen = False, 0, None, 0
+    app._pool = ThreadPoolExecutor(1)
+
+    def record(wait_seconds=None, quiet=False):
+        calls.append("quiet" if quiet else "listen")
+        app.turn = next(turns)
+        return None if app.turn is None else np.zeros(16000, dtype="float32")
+
+    app.recorder = SimpleNamespace(record_utterance=record)
+    app.stt = SimpleNamespace(transcribe=lambda audio: (app.turn, "en"))
+    app.emotion = SimpleNamespace(analyze=lambda audio: None)
+    app.brain = SimpleNamespace(
+        respond=lambda text, *_: parse_reply(
+            '{"reply": "ok", "intent": "%s"}' % ("goodbye" if "bye" in text else
+                                                    "crisis" if "die" in text else "chat"), "en"),
+        reset=lambda: None)
+    app.cloud = SimpleNamespace(log_mood=lambda emotion: None)
+
+    def say(text, lang, on_start=None, on_end=None, cache=False):
+        on_start()
+        on_end()
+        calls.append("say")
+
+    app.speaker = SimpleNamespace(say=say)
+    return app, calls
+
+
+def _drain(app, limit=20):
+    app.events.put(("wake",))
+    for _ in range(limit):
+        if app.events.empty():
+            return
+        app.handle(app.events.get())
+    raise AssertionError("conversation never ended")
+
+
+@pytest.mark.parametrize("turns, continuous, expected", [
+    (["hi", "tell me more", None], True, ["listen", "say", "quiet", "say", "quiet"]),   # silence ends it
+    (["hi", "bye"], True, ["listen", "say", "quiet", "say"]),                            # goodbye ends it
+    (["hi"], False, ["listen", "say"]),                                                  # switched off
+    (["hi", "", "", ""], True, ["listen", "say", "quiet", "quiet", "quiet"]),            # noise gives up, silently
+    (["I want to die", "no", None], True, ["listen", "say", "listen", "say", "quiet"]),  # crisis question kept
+])
+def test_continuous_conversation(turns, continuous, expected):
+    app, calls = _voice_app(turns, continuous)
+    _drain(app)
+    assert calls == expected
+
+
+def test_steady_noise_does_not_hold_the_recording_open(monkeypatch):
+    from mannmitra import audio_io
+
+    levels = iter([0.0] * 10 + [0.4] * 40 + [0.03] * 1000)  # quiet, speech, then noise above the threshold
+
+    class FakeStream:
+        def __init__(self, **_): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def read(self, n): return np.full((n, 1), next(levels), dtype="float32"), False
+
+    monkeypatch.setattr(audio_io.sd, "InputStream", FakeStream)
+    rec = audio_io.Recorder(config.load())
+    rec.threshold = 0.02
+    audio = rec.record_utterance()
+    assert len(audio) / rec.sample_rate < 3.5
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

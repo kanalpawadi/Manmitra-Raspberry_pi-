@@ -47,6 +47,13 @@ class VoiceEmotionAnalyzer:
         self.sample_rate = sample_rate
         self.baseline: dict | None = None
 
+    def warm_up(self) -> None:
+        """librosa compiles code on first use (several seconds on a Pi): do it before the first question."""
+        try:
+            extract_features(np.random.default_rng(0).normal(0, 0.05, self.sample_rate), self.sample_rate)
+        except Exception as exc:
+            log.debug("Warm-up failed: %s", exc)
+
     def analyze(self, audio: np.ndarray) -> dict | None:
         try:
             feats = extract_features(audio, self.sample_rate)

@@ -6,6 +6,7 @@ Event sources (each puts events on one queue, handled one at a time so speech ne
   panic button       -> ("panic",)
   Firebase listeners -> ("location_request", data), ("alert_ack", alert_id)
   self               -> ("listen",)          follow-up question needs an answer
+                        ("continue",)        keep chatting without the wake word
 """
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ import logging
 import queue
 import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from .prompts import phrase
 from .safety import is_emergency, parse_yes_no
@@ -102,6 +105,10 @@ class MannMitra:
         self.voice_mode = cfg.trigger_mode in ("wakeword", "keyboard")
         self.last_emotion = "neutral"
         self.busy = False
+        self._chat_over = False     # set when the student says goodbye
+        self._noise_turns = 0       # follow-up turns in a row that were only noise
+        self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ai")
+        self._heard_at: float | None = None
         self._face_gen = 0
         self._last_face = "neutral"
 
@@ -145,6 +152,8 @@ class MannMitra:
         self.gps.start()
         self.cloud.start()
         self.display.set(online=self.cloud.online if self.cloud.enabled else None)
+        if self.emotion:
+            threading.Thread(target=self.emotion.warm_up, daemon=True, name="warmup").start()
         if self.recorder:
             self.recorder.calibrate()
         if self.wake_trigger:
@@ -187,7 +196,7 @@ class MannMitra:
         self.display.set(expression="sleep", caption="Bye!")
 
     def _print_prompt(self):
-        if self.pending:
+        if self.pending or not self.events.empty():
             return
         if self.cfg.trigger_mode == "keyboard":
             print("[Press SPACE in the face window (or Enter here) to speak, or type a message]", flush=True)
@@ -199,9 +208,9 @@ class MannMitra:
     # ================================================================== event handling
     def handle(self, event):
         kind = event[0]
-        if kind in ("wake", "listen"):
+        if kind in ("wake", "listen", "continue"):
             if self.voice_mode:
-                self.listen_and_respond()
+                self.listen_and_respond(follow_up=kind == "continue")
         elif kind == "text":
             return self.process(event[1])
         elif kind == "panic":
@@ -214,10 +223,18 @@ class MannMitra:
             self._say(phrase("alert_ack", self.lang), "caring", cache=True)
         return None
 
-    def listen_and_respond(self):
+    def listen_and_respond(self, follow_up: bool = False):
+        """follow_up: the conversation is already going, so silence or noise just ends it quietly."""
+        if follow_up:
+            time.sleep(0.3)  # let the speaker (Bluetooth plays with a delay) finish, or we hear ourselves
+        else:
+            self._noise_turns = 0
+        self._chat_over = False
         self.display.set(expression="listening", caption="Listening...")
         print("🎤 Listening... speak now", flush=True)
-        audio = self.recorder.record_utterance()
+        audio = self.recorder.record_utterance(self.cfg.follow_up_seconds, quiet=True) if follow_up \
+            else self.recorder.record_utterance()
+        heard_at = time.perf_counter()
         if audio is None:
             if self.pending:
                 self._say(phrase("not_heard", self.lang), "neutral", cache=True)
@@ -226,11 +243,17 @@ class MannMitra:
                 self._idle()
             return
         self.display.set(expression="thinking", caption="Thinking...")
+        cues_job = self._pool.submit(self.emotion.analyze, audio)  # runs while the speech is recognised
         try:
             text, lang = self.stt.transcribe(audio)
         except Exception as exc:
             log.error("Speech-to-text failed: %s", exc)
             self._say(phrase("error", self.lang), "sad", cache=True)
+            return
+        if not text and follow_up and not self.pending:
+            self._noise_turns += 1
+            if self._noise_turns < 3:
+                self._keep_listening()
             return
         if not text:
             self._say(phrase("not_heard", self.lang), "neutral", cache=True)
@@ -238,8 +261,20 @@ class MannMitra:
                 self._follow_up()
             return
         print(f"You: {text}", flush=True)
-        cues = self.emotion.analyze(audio)
+        self._noise_turns = 0
+        try:
+            cues = cues_job.result(timeout=1.0)  # only a hint: never keep the student waiting for it
+        except Exception:
+            cues = None
+        self._heard_at = heard_at
         self.process(text, voice_hint=cues["hint"] if cues else None, lang_hint=lang)
+        self._heard_at = None
+        self._keep_listening()
+
+    def _keep_listening(self):
+        """Continue the conversation without the wake word."""
+        if self.cfg.continuous_chat and not self.pending and not self._chat_over:
+            self.events.put(("continue",))
 
     def process(self, text: str, voice_hint: str | None = None, lang_hint: str | None = None):
         # ---- test commands ----
@@ -290,6 +325,7 @@ class MannMitra:
             self._follow_up()
         elif result["intent"] == "goodbye":
             self.brain.reset()
+            self._chat_over = True
         return None
 
     def _command(self, cmd: str):
@@ -344,9 +380,16 @@ class MannMitra:
             print("[Type yes or no]", flush=True)
 
     def _say(self, text: str, expression: str = "neutral", cache: bool = False):
+        def started():
+            self.display.set(expression=expression, caption="", talking=True)
+            if self._heard_at:
+                log.info("Reply started %.1f s after you stopped speaking",
+                         time.perf_counter() - self._heard_at + self.cfg.silence_seconds)
+                self._heard_at = None
+
         self.speaker.say(
             text, self.lang,
-            on_start=lambda: self.display.set(expression=expression, caption="", talking=True),
+            on_start=started,
             on_end=lambda: self.display.set(talking=False),
             cache=cache,
         )

@@ -229,6 +229,9 @@ class Cloud:
     def log_mood(self, emotion: str) -> None:
         if not (self.enabled and self.cfg.log_moods):
             return
+        threading.Thread(target=self._push_mood, args=(emotion,), daemon=True, name="mood").start()
+
+    def _push_mood(self, emotion: str) -> None:
         from firebase_admin import db
 
         try:

@@ -107,9 +107,9 @@ Free-plan notes: Cloud Functions need the paid plan, so the **device itself send
 
 ## 3. Raspberry Pi 4B
 
-**Hardware:** Raspberry Pi 4B, 3.5" HDMI TFT, USB microphone, speaker (3.5 mm jack with amplifier, or USB), USB GPS (for example a u-blox USB dongle), push button on GPIO17 and GND, UPS HAT or 5V/3A power bank, heatsink and fan.
+**Hardware:** Raspberry Pi 4B, 2.4-2.8" ILI9341 SPI TFT (CS=GPIO5, DC=GPIO24, RESET=GPIO25), USB microphone, speaker (3.5 mm jack with amplifier, or USB), USB GPS (for example a u-blox USB dongle), push button on GPIO17 and GND, UPS HAT or 5V/3A power bank, heatsink and fan.
 
-Use Raspberry Pi OS (64-bit) **with desktop**, user `pi`. On the Pi:
+Use Raspberry Pi OS (64-bit) **with desktop** (these examples use user `b`). On the Pi:
 
 ```bash
 git clone https://github.com/kanalpawadi/Manmitra-Raspberry_pi-.git ~/MannMitra
@@ -120,15 +120,15 @@ bash scripts/setup_pi.sh
 **Secrets are not in git.** Copy these two files from your laptop to the Pi:
 
 ```powershell
-scp D:\PROJECTS\MannMitra\.env pi@mannmitra.local:~/MannMitra/.env
+scp D:\PROJECTS\MannMitra\.env b@raspberrypi.local:~/MannMitra/.env
 ```
 ```powershell
-scp D:\PROJECTS\MannMitra\device\secrets\firebase-service-account.json pi@mannmitra.local:~/MannMitra/device/secrets/
+scp D:\PROJECTS\MannMitra\device\secrets\firebase-service-account.json b@raspberrypi.local:~/MannMitra/device/secrets/
 ```
 
 Then edit `~/MannMitra/.env` on the Pi:
 - `TRIGGER_MODE=wakeword`
-- `DISPLAY_FULLSCREEN=true`
+- `DISPLAY_TYPE=ili9341` (small SPI TFT), or `DISPLAY_TYPE=window` with `DISPLAY_FULLSCREEN=true` for HDMI
 - `GPS_PORT=/dev/ttyACM0` (or `/dev/ttyUSB0`)
 - `PANIC_BUTTON_PIN=17`
 - empty `SIM_LAT` and `SIM_LNG`

@@ -5,11 +5,14 @@ assistant logic runs in a worker thread and calls set() to change the face.
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 import random
 import threading
 import time
+
+log = logging.getLogger(__name__)
 
 EXPRESSIONS = ("neutral", "listening", "thinking", "happy", "sad", "caring", "excited", "alert", "sleep")
 
@@ -221,7 +224,7 @@ class SPIFaceDisplay(FaceDisplay):
     No desktop window is needed, so it also works when started over SSH or at boot.
 
     Wiring (BCM numbers, set in .env): CS=TFT_CS_PIN, DC=TFT_DC_PIN, RESET=TFT_RST_PIN,
-    plus SPI0 MOSI (GPIO10), SCLK (GPIO9), VCC 3.3V, GND, LED (backlight) to 3.3V.
+    plus SPI0 MOSI (GPIO10), SCLK (GPIO11), VCC 3.3V, GND, LED (backlight) to 3.3V.
     """
 
     FPS = 12
@@ -265,7 +268,12 @@ class SPIFaceDisplay(FaceDisplay):
         import pygame
 
         pygame.font.init()
-        tft = self._tft or self._open_tft()
+        try:
+            tft = self._tft or self._open_tft()
+        except Exception as exc:  # wiring, SPI off or library missing: keep talking without a face
+            log.error("TFT screen not available (%s): continuing without the face", exc)
+            NullDisplay().run(stop_event)
+            return
         w, h = self._size()
         surface = pygame.Surface((w, h))
         font = pygame.font.Font(None, max(18, h // 11))

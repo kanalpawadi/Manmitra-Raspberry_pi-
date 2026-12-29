@@ -23,6 +23,7 @@ class Recorder:
 
     BLOCK_SECONDS = 0.03
     PRE_ROLL_SECONDS = 0.3
+    MAX_THRESHOLD = 0.05  # a noisy start must never make normal speech count as silence
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -35,8 +36,11 @@ class Recorder:
             audio = sd.rec(int(seconds * self.sample_rate), samplerate=self.sample_rate,
                            channels=1, dtype="float32", device=self.cfg.mic_device)
             sd.wait()
-            noise = float(np.sqrt(np.mean(audio[:, 0] ** 2)))
-            self.threshold = max(self.cfg.silence_threshold, noise * 3.0)
+            # Median of short blocks: one click or word during calibration does not count as noise.
+            block = int(self.sample_rate * self.BLOCK_SECONDS)
+            mono = audio[:len(audio) // block * block, 0].reshape(-1, block)
+            noise = float(np.median(np.sqrt(np.mean(mono ** 2, axis=1))))
+            self.threshold = max(self.cfg.silence_threshold, min(noise * 3.0, self.MAX_THRESHOLD))
             log.info("Mic noise %.4f -> voice threshold %.4f", noise, self.threshold)
         except Exception as exc:  # no mic in text mode, etc.
             log.warning("Mic calibration skipped: %s", exc)
@@ -49,6 +53,7 @@ class Recorder:
         started = False
         silent = 0.0
         elapsed = 0.0
+        peak = 0.0
 
         with sd.InputStream(samplerate=sr, channels=1, dtype="float32",
                             blocksize=block, device=self.cfg.mic_device) as stream:
@@ -56,7 +61,9 @@ class Recorder:
                 data, _ = stream.read(block)
                 mono = data[:, 0].copy()
                 elapsed += self.BLOCK_SECONDS
-                loud = float(np.sqrt(np.mean(mono ** 2))) > self.threshold
+                level = float(np.sqrt(np.mean(mono ** 2)))
+                peak = max(peak, level)
+                loud = level > self.threshold
 
                 if started:
                     frames.append(mono)
@@ -70,6 +77,8 @@ class Recorder:
                 else:
                     pre_roll.append(mono)
                     if elapsed >= self.cfg.no_speech_timeout:
+                        log.warning("No speech heard: loudest level %.4f, needed %.4f. If you did speak, check the "
+                                    "microphone or lower SILENCE_THRESHOLD in .env", peak, self.threshold)
                         return None
 
                 if elapsed >= self.cfg.max_record_seconds:

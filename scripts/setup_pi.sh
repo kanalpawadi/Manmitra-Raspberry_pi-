@@ -39,7 +39,7 @@ cat <<'EOF'
 
 Done. Next steps:
   1. Reboot once (so the new permissions apply):   sudo reboot
-  2. Edit .env for the Pi:  TRIGGER_MODE=wakeword, DISPLAY_FULLSCREEN=true, GPS_PORT=/dev/ttyACM0,
+  2. Edit .env for the Pi:  TRIGGER_MODE=wakeword, DISPLAY_TYPE=ili9341, GPS_PORT=/dev/ttyACM0,
      LOCATION_SOURCE=auto, SIM_LAT/SIM_LNG empty, PANIC_BUTTON_PIN=17
   3. Test:   cd ~/MannMitra/device && ../.venv/bin/python -m mannmitra check
   4. Run:    cd ~/MannMitra/device && ../.venv/bin/python -m mannmitra run --mode wakeword

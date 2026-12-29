@@ -30,17 +30,21 @@ class GPSReader(threading.Thread):
         import pynmea2
         import serial
 
+        warned = False
         while not self._stop.is_set():
             try:
                 with serial.Serial(self.cfg.gps_port, self.cfg.gps_baud, timeout=2) as port:
                     log.info("GPS connected on %s", self.cfg.gps_port)
+                    warned = False
                     while not self._stop.is_set():
                         line = port.readline().decode("ascii", errors="ignore").strip()
                         if line.startswith("$"):
                             self._handle(line, pynmea2)
             except Exception as exc:
-                log.warning("GPS error (%s), retrying in 5 s", exc)
-                time.sleep(5)
+                if not warned:  # once per outage, so the log is not flooded without a GPS
+                    log.warning("GPS not available (%s), will keep retrying", exc)
+                    warned = True
+                self._stop.wait(5)
 
     def _run_windows_location(self) -> None:
         """Development on a Windows laptop: use the Windows location service (Wi-Fi based,

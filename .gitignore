@@ -10,6 +10,10 @@ device/secrets/*
 *service-account*.json
 *firebase-adminsdk*.json
 
+# packed project (may contain secrets)
+dist/
+*.zip
+
 # runtime data (TTS cache, offline alert queue, logs)
 device/data/
 

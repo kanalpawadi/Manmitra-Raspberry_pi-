@@ -119,6 +119,42 @@ def test_spi_tft_frames(tmp_path):
     tft.frames[-1].save(tmp_path / "tft_frame.png")
 
 
+def test_missing_tft_does_not_stop_the_app(monkeypatch):
+    import threading
+
+    from mannmitra.display import SPIFaceDisplay
+
+    face = SPIFaceDisplay(config.load())
+
+    def broken():
+        raise OSError("no SPI")
+
+    monkeypatch.setattr(face, "_open_tft", broken)
+    stop = threading.Event()
+    threading.Timer(0.3, stop.set).start()
+    face.run(stop)  # must wait for stop, not raise
+    assert stop.is_set()
+
+
+@pytest.mark.parametrize("kind", ["click", "loud"])
+def test_noisy_calibration_still_hears_speech(monkeypatch, kind):
+    import numpy as np
+
+    from mannmitra import audio_io
+
+    def fake_rec(n, **_):
+        audio = np.full((n, 1), 0.001 if kind == "click" else 0.3, dtype="float32")
+        audio[:800] = 0.9
+        return audio
+
+    monkeypatch.setattr(audio_io.sd, "rec", fake_rec)
+    monkeypatch.setattr(audio_io.sd, "wait", lambda: None)
+    cfg = config.load()
+    rec = audio_io.Recorder(cfg)
+    rec.calibrate()
+    assert rec.threshold == (cfg.silence_threshold if kind == "click" else rec.MAX_THRESHOLD)
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

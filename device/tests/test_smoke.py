@@ -413,6 +413,41 @@ def test_setup_email_saves_only_working_settings(monkeypatch, tmp_path, capsys, 
     assert "abcdefgh" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("speech_seconds, before, heard, expected", [
+    (0.5, 1.0, "hello", "hello"),
+    (0.5, 1.0, "fellow mitra", "hello"),
+    (0.6, 1.0, "nah must guard", "namaste"),
+    (0.5, 1.0, "yellow", None),          # a different word
+    (3.0, 1.0, "hello", None),           # part of a sentence
+])
+def test_greeting_only_counts_on_its_own(monkeypatch, speech_seconds, before, heard, expected):
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    from mannmitra.greetings import GreetingDetector
+
+    recognizer = SimpleNamespace(AcceptWaveform=lambda data: None, FinalResult=lambda: json.dumps({"text": heard}))
+    monkeypatch.setitem(sys.modules, "vosk", SimpleNamespace(KaldiRecognizer=lambda *_: recognizer))
+    det = GreetingDetector(None, ["hello", "hi", "namaste"])
+    rng = np.random.default_rng(0)
+    parts = [rng.normal(0, 30, int(16000 * before)), rng.normal(0, 4000, int(16000 * speech_seconds)),
+             rng.normal(0, 30, 16000)]
+    pcm = np.concatenate(parts).astype(np.int16)
+    hits = [h for h in (det.feed(pcm[i:i + 1280]) for i in range(0, len(pcm), 1280)) if h]
+    assert hits == ([expected] if expected else [])
+
+
+def test_greetings_are_optional(tmp_path, caplog):
+    from mannmitra.greetings import load_detector
+
+    cfg = config.load()
+    cfg.data_dir, cfg.wake_greetings = tmp_path, ""
+    assert load_detector(cfg) is None and not caplog.records
+    cfg.wake_greetings = "hello"
+    assert load_detector(cfg) is None and "get_wakewords.sh" in caplog.text
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

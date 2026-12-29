@@ -65,6 +65,7 @@ class Config:
     trigger_mode: str              # wakeword | keyboard | text
     wakeword_model: str
     wakeword_threshold: float
+    wake_greetings: str            # extra wake words, comma separated; empty = off
 
     # --- Audio ---
     mic_device: object
@@ -148,6 +149,7 @@ def load() -> Config:
         trigger_mode=_str("TRIGGER_MODE", "keyboard").lower(),
         wakeword_model=_str("WAKEWORD_MODEL", "hey_jarvis"),
         wakeword_threshold=_float("WAKEWORD_THRESHOLD", 0.5),
+        wake_greetings=os.getenv("WAKE_GREETINGS", "hello,hi,hey,namaste,namaskar").strip(),
         mic_device=_device("MIC_DEVICE"),
         sample_rate=16000,
         silence_threshold=_float("SILENCE_THRESHOLD", 0.015),

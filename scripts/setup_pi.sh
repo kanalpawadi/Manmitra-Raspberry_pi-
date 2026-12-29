@@ -27,6 +27,9 @@ python3 -m venv --system-site-packages .venv
 # newer Python on the Pi. MannMitra uses onnxruntime (installed above) for the wake word.
 .venv/bin/pip install --no-deps "openwakeword>=0.6"
 
+echo "== Extra wake words (hello, hi, namaste) =="
+bash scripts/get_wakewords.sh || echo "Skipped: run 'bash scripts/get_wakewords.sh' later"
+
 echo "== Config =="
 [ -f .env ] || cp .env.example .env
 mkdir -p device/secrets device/data

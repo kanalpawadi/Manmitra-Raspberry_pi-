@@ -139,6 +139,7 @@ To get later code changes on the Pi: `cd ~/MannMitra && git pull`, then reboot.
 
 ## Safety and privacy
 
+- **Wake words are detected locally.** Say "Hey Jarvis", or "hello", "hi", "hey", "namaste" or "namaskar" on its own, then pause. The greetings need a one-time download: `bash scripts/get_wakewords.sh`.
 - **Emergency phrases are detected locally.** Phrases such as "help help", "emergency", "save me", "बचाओ" and "वाचवा" raise an alert immediately, without waiting for the AI.
 - **Holding the panic button for 1 second** sends an alert.
 - **Crisis replies** share Tele-MANAS **14416** and the counsellor's number, then *ask* before informing the trusted contact.

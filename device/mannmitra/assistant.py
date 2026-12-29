@@ -134,7 +134,9 @@ class MannMitra:
         if cfg.trigger_mode == "wakeword":
             from .wakeword import WakeWordListener
 
-            self.wake_trigger = WakeWordTrigger(WakeWordListener(cfg), self.events)
+            listener = WakeWordListener(cfg)
+            self.wake_name = listener.names[0]
+            self.wake_trigger = WakeWordTrigger(listener, self.events)
 
         self.button = start_panic_button(cfg.panic_button_pin, lambda: self.events.put(("panic",)))
 
@@ -144,7 +146,7 @@ class MannMitra:
             display.on_talk = self._talk_key
             display.idle_caption = "Press SPACE to talk"
         elif cfg.trigger_mode == "wakeword" and hasattr(display, "idle_caption"):
-            display.idle_caption = f"Say '{cfg.wakeword_model.replace('_', ' ')}'"
+            display.idle_caption = f"Say '{self.wake_name}'"
 
     def _talk_key(self):
         if not self.busy and self.events.empty():
@@ -206,7 +208,7 @@ class MannMitra:
         elif self.cfg.trigger_mode == "text":
             print("[Type a message]", flush=True)
         else:
-            print(f"[Say '{self.cfg.wakeword_model.replace('_', ' ')}' to talk]", flush=True)
+            print(f"[Say '{self.wake_name}' to talk]", flush=True)
 
     # ================================================================== event handling
     def handle(self, event):

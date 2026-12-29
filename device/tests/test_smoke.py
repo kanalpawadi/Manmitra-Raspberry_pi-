@@ -548,6 +548,62 @@ def test_crisis_without_ai_still_offers_an_alert():
     assert alerts == ["crisis"]
 
 
+def test_guardian_listeners_start_once_internet_returns(monkeypatch):
+    from types import SimpleNamespace
+
+    from firebase_admin import db
+
+    from mannmitra.cloud import Cloud
+
+    internet = {"on": False}
+    started = []
+
+    class Ref:
+        def __init__(self, path):
+            self.path = path
+
+        def child(self, name):
+            return Ref(f"{self.path}/{name}")
+
+        def listen(self, callback):
+            if not internet["on"]:
+                raise ConnectionError("no internet")
+            started.append(self.path)
+            return SimpleNamespace(close=lambda: None)
+
+    monkeypatch.setattr(db, "reference", Ref)
+    cloud = Cloud.__new__(Cloud)
+    cloud.cfg, cloud._listeners, cloud.device_ref = SimpleNamespace(device_id="d1"), [], Ref("devices/d1")
+    cloud._start_listeners()
+    assert started == []
+    internet["on"] = True
+    cloud._start_listeners()
+    cloud._start_listeners()  # never twice
+    assert started == ["devices/d1/locationRequest", "alerts/d1"]
+
+
+@pytest.mark.parametrize("crash, code", [(True, 1), (False, 0)])
+def test_exit_code_tells_the_service_to_restart(monkeypatch, crash, code):
+    from types import SimpleNamespace
+
+    from mannmitra import __main__ as main, assistant, single_instance
+
+    class App:
+        def __init__(self, *_, **__):
+            pass
+
+        def run(self, stop):
+            if crash:
+                raise RuntimeError("mic lost")
+
+    monkeypatch.setattr(assistant, "MannMitra", App)
+    monkeypatch.setattr(single_instance, "stop_others", lambda: None)
+    monkeypatch.setattr(main.signal, "signal", lambda *_: None)
+    cfg = SimpleNamespace(trigger_mode="wakeword", display_enabled=False)
+    args = SimpleNamespace(mode=None, fullscreen=False, no_display=True, no_cloud=True)
+    assert main.cmd_run(cfg, args) == code
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

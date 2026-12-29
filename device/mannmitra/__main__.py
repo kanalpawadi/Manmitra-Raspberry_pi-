@@ -55,11 +55,14 @@ def cmd_run(cfg, args) -> int:
 
     app = MannMitra(cfg, display, use_cloud=not args.no_cloud)
 
+    crashed = threading.Event()
+
     def worker():
         try:
             app.run(stop)
         except Exception:
             logging.getLogger("mannmitra").exception("Assistant crashed")
+            crashed.set()
         finally:
             stop.set()
 
@@ -70,7 +73,7 @@ def cmd_run(cfg, args) -> int:
         pass
     finally:
         stop.set()
-    return 0
+    return 1 if crashed.is_set() else 0  # 1: the service starts it again
 
 
 def cmd_check(cfg, args) -> int:

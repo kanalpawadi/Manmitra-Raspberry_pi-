@@ -31,7 +31,7 @@ The software and services cost **₹0 a month**: Groq free tier, Firebase Spark 
 | `device/mannmitra/cloud.py` | Firebase: alerts, offline retry queue, push notifications, location sharing |
 | `device/mannmitra/gps.py`, `panic_button.py`, `telegram_alert.py` | GPS, GPIO button, optional Telegram backup alert |
 | `dashboard/` | Guardian web app plus Firebase Hosting and security rules |
-| `scripts/` | Raspberry Pi setup script and autostart service |
+| `scripts/` | Raspberry Pi setup and start-at-power-on scripts |
 
 ## 1. Run on your PC (development)
 
@@ -133,7 +133,7 @@ Then edit `~/MannMitra/.env` on the Pi:
 - `PANIC_BUTTON_PIN=17`
 - empty `SIM_LAT` and `SIM_LNG`
 
-Reboot (`sudo reboot`), then test with `cd ~/MannMitra/device && ../.venv/bin/python -m mannmitra check`. The setup script installs desktop autostart (`scripts/mannmitra.desktop`), so MannMitra starts full-screen after every boot and logs to `device/data/mannmitra.log`. `scripts/mannmitra.service` is an alternative for running without a desktop.
+Reboot (`sudo reboot`), then test with `cd ~/MannMitra/device && ../.venv/bin/python -m mannmitra check`. The setup script makes MannMitra start by itself whenever the Pi gets power, with no monitor or keyboard needed. Control it with `bash scripts/autostart.sh on`, `off` or `status`; the log is `device/data/mannmitra.log`.
 
 To get later code changes on the Pi: `cd ~/MannMitra && git pull`, then reboot.
 

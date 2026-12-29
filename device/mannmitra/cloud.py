@@ -68,14 +68,22 @@ class Cloud:
 
         self.device_ref = db.reference(f"devices/{self.cfg.device_id}")
         self._heartbeat(first=True)
+        self._start_listeners()
         threading.Thread(target=self._refresh_phone, daemon=True, name="phone-location").start()
         threading.Thread(target=self._heartbeat_loop, daemon=True, name="cloud-heartbeat").start()
         threading.Thread(target=self._retry_loop, daemon=True, name="cloud-retry").start()
+
+    def _start_listeners(self) -> None:
+        """Listen for guardian requests. Called again by the heartbeat when there was no internet at power-on."""
+        from firebase_admin import db
+
+        wanted = [(self.device_ref.child("locationRequest"), self._on_location_request),
+                  (db.reference(f"alerts/{self.cfg.device_id}"), self._on_alert_change)]
         try:
-            self._listeners.append(self.device_ref.child("locationRequest").listen(self._on_location_request))
-            self._listeners.append(db.reference(f"alerts/{self.cfg.device_id}").listen(self._on_alert_change))
+            for ref, callback in wanted[len(self._listeners):]:
+                self._listeners.append(ref.listen(callback))
         except Exception as exc:
-            log.warning("Could not start Firebase listeners: %s", exc)
+            log.warning("Could not start Firebase listeners (will try again): %s", exc)
 
     def stop(self) -> None:
         self._stop.set()
@@ -102,6 +110,8 @@ class Cloud:
     def _heartbeat_loop(self) -> None:
         while not self._stop.wait(self.HEARTBEAT_SECONDS):
             self._heartbeat()
+            if self.online and len(self._listeners) < 2:
+                self._start_listeners()
             self._refresh_phone()
 
     # ------------------------------------------------------------------ alerts + offline queue

@@ -34,9 +34,8 @@ echo "== Config =="
 [ -f .env ] || cp .env.example .env
 mkdir -p device/secrets device/data
 
-echo "== Autostart on desktop login =="
-mkdir -p "$HOME/.config/autostart"
-cp scripts/mannmitra.desktop "$HOME/.config/autostart/"
+echo "== Start at power-on =="
+bash scripts/autostart.sh enable || echo "Skipped: run 'bash scripts/autostart.sh on' later"
 
 cat <<'EOF'
 
@@ -47,5 +46,5 @@ Done. Next steps:
   3. Test:   cd ~/MannMitra/device && ../.venv/bin/python -m mannmitra check
   4. Run:    cd ~/MannMitra/device && ../.venv/bin/python -m mannmitra run --mode wakeword
   MannMitra now also starts by itself after every boot (log: device/data/mannmitra.log).
-  To turn autostart off:  rm ~/.config/autostart/mannmitra.desktop
+  To turn autostart off:  bash ~/MannMitra/scripts/autostart.sh off
 EOF

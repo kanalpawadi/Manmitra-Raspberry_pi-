@@ -35,6 +35,9 @@ pygame>=2.5             # audio playback + drawing the face
 Pillow>=10
 adafruit-circuitpython-rgb-display>=3.12; platform_machine == "aarch64" or platform_machine == "armv7l"
 adafruit-blinka>=8; platform_machine == "aarch64" or platform_machine == "armv7l"
+# Blinka checks the system copy of gpiod with a 3 s limit, which a Pi that is still booting can miss
+# (then the screen stays blank). A supported copy in the venv skips that check.
+gpiod>=2.2.2,<3; platform_machine == "aarch64" or platform_machine == "armv7l"
 
 # --- Cloud: alerts, location, guardian push notifications ---
 firebase-admin>=6.5

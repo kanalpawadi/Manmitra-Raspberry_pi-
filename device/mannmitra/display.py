@@ -310,6 +310,7 @@ class SPIFaceDisplay(FaceDisplay):
             log.error("TFT screen not available (%s): continuing without the face", exc)
             NullDisplay().run(stop_event)
             return
+        log.info("TFT screen ready")
         w, h = self._size()
         surface = pygame.Surface((w, h))
         font = pygame.font.Font(None, max(18, h // 11))

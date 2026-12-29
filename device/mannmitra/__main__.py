@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import signal
 import sys
 import threading
 
@@ -35,6 +36,13 @@ def cmd_run(cfg, args) -> int:
         return 2
     if args.fullscreen:
         cfg.fullscreen = True
+
+    stop = threading.Event()
+    # Set before pygame starts: SDL otherwise takes over SIGTERM and "pkill" would be ignored.
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    from .single_instance import stop_others
+
+    stop_others()
     use_display = cfg.display_enabled and not args.no_display
     if not use_display:
         display = NullDisplay()
@@ -44,7 +52,6 @@ def cmd_run(cfg, args) -> int:
         display = FaceDisplay(cfg)
 
     app = MannMitra(cfg, display, use_cloud=not args.no_cloud)
-    stop = threading.Event()
 
     def worker():
         try:

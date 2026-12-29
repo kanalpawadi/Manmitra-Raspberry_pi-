@@ -155,6 +155,24 @@ def test_noisy_calibration_still_hears_speech(monkeypatch, kind):
     assert rec.threshold == (cfg.silence_threshold if kind == "click" else rec.MAX_THRESHOLD)
 
 
+def test_finds_only_other_companion_processes(tmp_path):
+    from mannmitra.single_instance import find_others
+
+    py = "/home/pi/MannMitra/.venv/bin/python"
+    for pid, argv in {
+        900001: [py, "-m", "mannmitra"],
+        900002: [py, "-m", "mannmitra", "run", "--mode", "wakeword"],
+        900003: [py, "-m", "mannmitra", "check"],
+        900004: ["bash", "-c", f"sleep 8; {py} -m mannmitra run"],  # the autostart shell itself
+        900005: ["python3", "tft_animation.py"],
+        os.getpid(): [py, "-m", "mannmitra"],
+    }.items():
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "cmdline").write_bytes("\0".join(argv).encode() + b"\0")
+    (tmp_path / "self").mkdir()
+    assert sorted(find_others(tmp_path)) == [900001, 900002]
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

@@ -481,6 +481,73 @@ def test_email_shows_how_old_the_location_is(monkeypatch):
     assert "just now" in mail.compose("help", None, place)[1]
 
 
+def _groq_error(kind, status, headers=None):
+    import groq
+    import httpx
+
+    response = httpx.Response(status, headers=headers or {}, request=httpx.Request("POST", "https://x"))
+    return getattr(groq, kind)("error", response=response, body=None)
+
+
+def test_backup_model_takes_over_at_the_limit():
+    from mannmitra.model_chain import ModelChain, NoModelAvailable
+
+    used = []
+
+    def request(model):
+        used.append(model)
+        if model in limited:
+            raise _groq_error("RateLimitError", 429, {"retry-after": "800"})
+        return model
+
+    chain, limited = ModelChain(["main", "backup", "main"]), {"main"}
+    assert chain.call(request) == "backup"
+    assert chain.call(request) == "backup"
+    assert used == ["main", "backup", "backup"]  # the limited model is not asked again until it is free
+    limited.add("backup")
+    with pytest.raises(NoModelAvailable):
+        chain.call(request)
+
+    def wrong_key(model):
+        used.append(model)
+        raise _groq_error("AuthenticationError", 401)
+
+    used.clear()
+    import groq
+    with pytest.raises(groq.AuthenticationError):
+        ModelChain(["main", "backup"]).call(wrong_key)
+    assert used == ["main"]
+
+
+@pytest.mark.parametrize("text, emotion", [
+    ("I am feeling very sad today", "sad"), ("I am not happy", "sad"), ("I am so happy", "happy"),
+    ("मला अभ्यासाचा ताण आला आहे", "stressed"), ("मैं बहुत दुखी हूँ", "sad"), ("I want to die", "crisis"),
+    ("मला जगायचं नाही", "crisis"), ("explain gravity", "neutral")])
+def test_offline_reply(text, emotion):
+    from mannmitra.offline import offline_reply
+
+    for lang in ("en", "hi", "mr"):
+        reply = offline_reply(text, lang)
+        assert reply["emotion"] == emotion and reply["reply"]
+        assert ("14416" in reply["reply"]) == (emotion == "crisis")
+
+
+def test_crisis_without_ai_still_offers_an_alert():
+    app, calls = _voice_app(["I want to die", "yes"])
+
+    def no_ai(*_):
+        raise RuntimeError("limit")
+
+    app.brain.respond = no_ai
+    alerts = []
+    app.raise_alert = lambda *a, **k: alerts.append(a[0])
+    app.events.put(("wake",))
+    app.handle(app.events.get())
+    assert app.pending == "crisis_alert"
+    app.handle(app.events.get())
+    assert alerts == ["crisis"]
+
+
 def test_cloud_disabled_is_safe(tmp_path):
     from mannmitra.cloud import Cloud
 

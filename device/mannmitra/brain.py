@@ -5,6 +5,7 @@ import collections
 import json
 import logging
 
+from .model_chain import ModelChain
 from .prompts import build_system_prompt
 
 log = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ class Brain:
     def __init__(self, cfg, client):
         self.cfg = cfg
         self.client = client
+        self.models = ModelChain([cfg.llm_model, *cfg.llm_backups])
         self.system_prompt = build_system_prompt(cfg.student_name, cfg.counsellor_phone)
         self.history: collections.deque = collections.deque(maxlen=self.HISTORY_TURNS * 2)
 
@@ -69,19 +71,20 @@ class Brain:
                     *self.history,
                     {"role": "user", "content": user_msg}]
 
-        extra = {}
-        if "gpt-oss" in self.cfg.llm_model:
+        def ask(model: str):
             # Reasoning model: keep thinking short so voice replies stay fast, and leave
             # enough tokens for the reasoning plus the JSON answer.
-            extra["reasoning_effort"] = "low"
-        completion = self.client.chat.completions.create(
-            model=self.cfg.llm_model,
-            messages=messages,
-            temperature=0.6,
-            max_tokens=1024,
-            response_format={"type": "json_object"},
-            **extra,
-        )
+            extra = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
+            return self.client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=0.6,
+                max_tokens=1024,
+                response_format={"type": "json_object"},
+                **extra,
+            )
+
+        completion = self.models.call(ask)
         raw = completion.choices[0].message.content or ""
         result = parse_reply(raw, lang_hint or self.cfg.default_language)
 

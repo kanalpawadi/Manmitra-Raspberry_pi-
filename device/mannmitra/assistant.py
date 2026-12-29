@@ -18,6 +18,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
 from .brain import face_for
+from .offline import offline_reply
 from .prompts import phrase
 from .safety import is_emergency, parse_yes_no
 
@@ -114,7 +115,7 @@ class MannMitra:
         self._face_gen = 0
         self._last_face = "neutral"
 
-        client = Groq(api_key=cfg.groq_api_key)
+        client = Groq(api_key=cfg.groq_api_key, timeout=12, max_retries=0)  # backup models instead of retries
         self.brain = Brain(cfg, client)
         self.speaker = Speaker(cfg)
         self.gps = GPSReader(cfg)
@@ -313,9 +314,8 @@ class MannMitra:
         try:
             result = self.brain.respond(text, voice_hint, lang_hint)
         except Exception as exc:
-            log.error("AI request failed: %s", exc)
-            self._say(phrase("error", self.lang), "sad", cache=True)
-            return None
+            log.error("AI not available, using a simple offline reply: %s", exc)
+            result = offline_reply(text, lang_hint or self.lang)
 
         self.lang = result["language"]
         self.last_emotion = result["emotion"]

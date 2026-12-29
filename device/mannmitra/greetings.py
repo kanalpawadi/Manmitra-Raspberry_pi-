@@ -6,6 +6,7 @@ speech with quiet before and after it. "Hello" wakes MannMitra; "he said hello t
 from __future__ import annotations
 
 import collections
+import functools
 import json
 import logging
 from pathlib import Path
@@ -28,6 +29,18 @@ SOUNDS_LIKE = {
 # Everyday words that sound similar. Without them, any short sound would be forced into a greeting.
 DECOYS = ("my yes no nah okay and what how why who yellow help bye five nine come go now one two you me we name man "
           "thank good right all guard scar must").split()
+
+
+@functools.lru_cache(maxsize=1)
+def load_model(data_dir: str):
+    """The offline speech model, shared by the wake words and the backup speech recognition. None if missing."""
+    path = Path(data_dir) / MODEL_NAME
+    if not (path / "graph").exists():
+        return None
+    import vosk
+
+    vosk.SetLogLevel(-2)
+    return vosk.Model(str(path))
 
 
 class GreetingDetector:
@@ -111,15 +124,11 @@ def load_detector(cfg) -> GreetingDetector | None:
     words = [w.strip().lower() for w in cfg.wake_greetings.split(",") if w.strip()]
     if not words:
         return None
-    path = Path(cfg.data_dir) / MODEL_NAME
-    if not (path / "graph").exists():
+    if not (Path(cfg.data_dir) / MODEL_NAME / "graph").exists():
         log.warning("Wake words %s need a one-time download: bash scripts/get_wakewords.sh", ", ".join(words))
         return None
     try:
-        import vosk
-
-        vosk.SetLogLevel(-2)
-        return GreetingDetector(vosk.Model(str(path)), words)
+        return GreetingDetector(load_model(str(cfg.data_dir)), words)
     except Exception as exc:
         log.warning("Greeting wake words not available: %s", exc)
         return None

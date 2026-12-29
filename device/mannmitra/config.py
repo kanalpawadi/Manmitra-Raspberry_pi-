@@ -19,6 +19,10 @@ def _str(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
+def _list(name: str, default: str) -> list[str]:
+    return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
+
+
 def _bool(name: str, default: bool) -> bool:
     value = os.getenv(name)
     if value is None or value.strip() == "":
@@ -60,6 +64,8 @@ class Config:
     groq_api_key: str
     llm_model: str
     stt_model: str
+    llm_backups: list[str]         # used when the main model reaches its free limit
+    stt_backups: list[str]
 
     # --- Interaction ---
     trigger_mode: str              # wakeword | keyboard | text
@@ -146,6 +152,8 @@ def load() -> Config:
         groq_api_key=_str("GROQ_API_KEY"),
         llm_model=_str("GROQ_LLM_MODEL", "openai/gpt-oss-120b"),
         stt_model=_str("GROQ_STT_MODEL", "whisper-large-v3"),
+        llm_backups=_list("GROQ_LLM_BACKUPS", "qwen/qwen3.8-27b,openai/gpt-oss-20b"),
+        stt_backups=_list("GROQ_STT_BACKUPS", "whisper-large-v3-turbo"),
         trigger_mode=_str("TRIGGER_MODE", "keyboard").lower(),
         wakeword_model=_str("WAKEWORD_MODEL", "hey_jarvis"),
         wakeword_threshold=_float("WAKEWORD_THRESHOLD", 0.5),

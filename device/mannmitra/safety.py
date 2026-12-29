@@ -20,6 +20,7 @@ _EMERGENCY_PATTERNS = [
     r"मुझे बचा",
     r"खतरे में",
     r"इमरजेंसी",
+    r"इमर्जन्सी",
     r"\bbachao\b",
     # Marathi
     r"वाचवा",
